@@ -2,42 +2,39 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Athletele</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="container">
-  <h1>Athletele</h1>
+  <div class="header">
+    <h1>Athletele</h1>
+    <div class="header-icons">
+      <button class="icon-btn" id="info-btn" title="How to play">?</button>
+    </div>
+  </div>
   <p class="subtitle">Based on their season-by-season stat line, who is this?</p>
 
-  <div class="mode-area">
-    <label><input type="radio" name="sport" value="nba" checked> NBA</label>
-    <label><input type="radio" name="sport" value="mlb"> MLB</label>
-    <label><input type="radio" name="sport" value="nfl"> NFL</label>
-    <label><input type="radio" name="sport" value="nhl"> NHL</label>
+  <div class="sport-tabs">
+    <button class="sport-tab active" data-sport="nba">NBA</button>
+    <button class="sport-tab" data-sport="mlb">MLB</button>
+    <button class="sport-tab" data-sport="nfl">NFL</button>
+    <button class="sport-tab" data-sport="nhl">NHL</button>
   </div>
 
-  <div class="mode-area" id="nba-mode-area">
-    <label><input type="radio" name="mode" value="active" checked> Active Players</label>
-    <label><input type="radio" name="mode" value="all"> All-Time Players</label>
-    <label><input type="radio" name="mode" value="20ppg"> 20+ PPG Season</label>
+  <div class="mode-tabs">
+    <button class="mode-tab active" data-mode="daily">Daily</button>
+    <button class="mode-tab" data-mode="infinite">Infinite</button>
   </div>
-  <div class="mode-area" id="nfl-mode-area" style="display:none">
-    <label><input type="radio" name="nfl-mode" value="active" checked> Active Players</label>
-    <label><input type="radio" name="nfl-mode" value="all"> All-Time Players</label>
+
+  <div class="mode-tabs infinite-pool-tabs" id="infinite-pool-tabs" style="display:none">
+    <button class="mode-tab active" data-pool="active">Active Players</button>
+    <button class="mode-tab" data-pool="alltime">All-Time</button>
   </div>
-  <div class="mode-area" id="mlb-mode-area" style="display:none">
-    <label><input type="radio" name="mlb-mode" value="active" checked> Active Players</label>
-    <label><input type="radio" name="mlb-mode" value="all"> All-Time Players</label>
-  </div>
-  <div class="mode-area" id="mlb-type-area" style="display:none">
-    <label><input type="radio" name="mlb-type" value="both" checked> Hitters + Pitchers</label>
-    <label><input type="radio" name="mlb-type" value="hitting"> Hitters Only</label>
-    <label><input type="radio" name="mlb-type" value="pitching"> Pitchers Only</label>
-  </div>
-  <div class="mode-area">
-    <label><input type="checkbox" id="hide-teams"> Hide Team Names</label>
-  </div>
+
+  <div class="streak-display" id="streak-display"></div>
+  <p class="hint">Each wrong guess reveals a team</p>
 
   <div class="guess-area">
     <div class="input-wrap">
@@ -45,16 +42,66 @@
       <div id="suggestions" class="suggestions"></div>
     </div>
     <button id="guess-btn">Guess</button>
-    <button id="new-player-btn">New Player</button>
+    <button id="new-player-btn" style="display:none">New Player</button>
   </div>
 
   <div class="tries" id="tries"></div>
+  <div class="wrong-guesses" id="wrong-guesses"></div>
   <div class="status" id="status"></div>
 
-  <table>
-    <thead id="stats-head"></thead>
-    <tbody id="stats-body"></tbody>
-  </table>
+  <div class="table-scroll">
+    <table>
+      <thead id="stats-head"></thead>
+      <tbody id="stats-body"></tbody>
+    </table>
+  </div>
+
+  <div class="report-area">
+    <button id="feedback-btn">Report an Issue</button>
+  </div>
+</div>
+
+<!-- Info modal -->
+<div class="modal-overlay" id="info-modal">
+  <div class="modal">
+    <button class="modal-close" data-close="info-modal">×</button>
+    <h2>How to Play</h2>
+    <p>A mystery athlete's season-by-season stats are shown. Guess who it is!</p>
+    <ul>
+      <li>You have <strong>3 guesses</strong> per player.</li>
+      <li>Team names start hidden — each wrong guess reveals one season's team.</li>
+      <li>In <strong>Daily</strong> mode, everyone gets the same player. Come back tomorrow for a new one.</li>
+      <li>In <strong>Infinite</strong> mode, keep guessing and build your streak.</li>
+    </ul>
+    <p>Stats sourced from official league APIs. Some historical data may be incomplete.</p>
+  </div>
+</div>
+
+<!-- Feedback modal -->
+<div class="modal-overlay" id="feedback-modal">
+  <div class="modal">
+    <button class="modal-close" data-close="feedback-modal">×</button>
+    <h2>Report an Issue</h2>
+    <form class="feedback-form" id="feedback-form" action="https://formspree.io/f/maqgzjzy" method="POST">
+      <label>Issue type
+        <select name="type">
+          <option value="wrong-stats">Wrong / missing stats</option>
+          <option value="wrong-player">Wrong player info</option>
+          <option value="bug">Bug or broken feature</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      <label>Player name (if applicable)
+        <input type="text" name="player" placeholder="e.g. LeBron James">
+      </label>
+      <label>Description
+        <textarea name="message" placeholder="Describe the issue..." required></textarea>
+      </label>
+      <input type="hidden" name="sport" id="feedback-sport">
+      <button type="submit">Submit</button>
+      <p class="feedback-success" id="feedback-success">Thanks! We'll look into it.</p>
+    </form>
+  </div>
 </div>
 
 <script src="app.js"></script>

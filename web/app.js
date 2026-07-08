@@ -1,136 +1,327 @@
-const SPORT_FILES = {
-  nba: "data/nba.json",
-  mlb: "data/mlb.json",
-  nfl: "data/nfl.json",
-  nhl: "data/nhl.json",
-};
+const SPORT_FILES = { nba: "data/nba.json", mlb: "data/mlb.json", nfl: "data/nfl.json", nhl: "data/nhl.json" };
+const SPORTS = ["nba", "mlb", "nfl", "nhl"];
+const STORAGE_KEY = "athletele_v1";
 
-let datasets = {}; // sport -> { columns, players }
-let current = null;
+// ── State ──────────────────────────────────────────────────────────────────
+let datasets = {};
 let currentSport = "nba";
-let triesLeft = 3;
+let currentMode = "daily";
+let infinitePool = "active"; // "active" | "alltime"
+let current = null;
 let gameOver = false;
+let wrongGuesses = [];
+let revealedIndices = new Set();   // revealed during gameplay
+let lateRevealedIndices = new Set(); // revealed at game-over
+let revealOrder = [];
 
+// ── Persistence ────────────────────────────────────────────────────────────
+function loadStorage() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
+  catch { return {}; }
+}
+function saveStorage(data) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+// ── Date / Seeded RNG ──────────────────────────────────────────────────────
+function todayUTC() {
+  const d = new Date();
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+
+function dateSeed(dateStr, extra = 0) {
+  let h = extra;
+  for (const c of dateStr) h = (Math.imul(31, h) + c.charCodeAt(0)) | 0;
+  return (Math.abs(h) || 1) >>> 0;
+}
+
+function makeRng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+function seededShuffle(arr, seed) {
+  const a = [...arr];
+  const rng = makeRng(seed);
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ── Player pools ───────────────────────────────────────────────────────────
+function getPool(sport) {
+  const all = datasets[sport]?.players || [];
+  if (currentMode === "daily") return all.filter(p => p.is_active);
+  return infinitePool === "active" ? all.filter(p => p.is_active) : all;
+}
+
+function getDailyPlayer(sport) {
+  const pool = datasets[sport]?.players.filter(p => p.is_active) || [];
+  if (!pool.length) return null;
+  const seed = dateSeed(todayUTC(), SPORTS.indexOf(sport));
+  return pool[seed % pool.length];
+}
+
+function getDailyRevealOrder(player, sport) {
+  const n = player.seasons.length;
+  const seed = dateSeed(todayUTC(), SPORTS.indexOf(sport) + 100);
+  return seededShuffle([...Array(n).keys()], seed);
+}
+
+// ── DOM refs ───────────────────────────────────────────────────────────────
 const statsHead = document.getElementById("stats-head");
 const statsBody = document.getElementById("stats-body");
 const statusEl = document.getElementById("status");
 const triesEl = document.getElementById("tries");
+const wrongGuessesEl = document.getElementById("wrong-guesses");
+const streakEl = document.getElementById("streak-display");
 const input = document.getElementById("guess-input");
 const suggestionsEl = document.getElementById("suggestions");
+const newPlayerBtn = document.getElementById("new-player-btn");
 let activeSuggestion = -1;
-const nbaModeArea = document.getElementById("nba-mode-area");
-const nflModeArea = document.getElementById("nfl-mode-area");
-const mlbModeArea = document.getElementById("mlb-mode-area");
-const mlbTypeArea = document.getElementById("mlb-type-area");
 
-function getSport() {
-  return document.querySelector('input[name="sport"]:checked').value;
-}
-
-function getMode() {
-  const checked = document.querySelector('input[name="mode"]:checked');
-  return checked ? checked.value : "all";
-}
-
-function hideTeams() {
-  return document.getElementById("hide-teams").checked;
-}
-
-function getPlayerPool() {
-  const data = datasets[currentSport];
-  if (!data) return [];
-
-  if (currentSport === "nba") {
-    const mode = getMode();
-    if (mode === "active") return data.players.filter((p) => p.is_active);
-    if (mode === "20ppg") return data.players.filter((p) => p.seasons.some((s) => s.pts >= 20));
-    return data.players;
+// ── Streak display ─────────────────────────────────────────────────────────
+function renderStreaks() {
+  const s = loadStorage();
+  if (currentMode === "daily") {
+    const streak = s.dailyStreak?.streak || 0;
+    const best = s.dailyStreak?.bestStreak || 0;
+    streakEl.innerHTML = `Daily streak: <strong>${streak}</strong><span class="streak-best"> Best: ${best}</span>`;
+  } else {
+    const streak = s.infiniteStreak?.streak || 0;
+    const best = s.infiniteStreak?.bestStreak || 0;
+    streakEl.innerHTML = `Streak: <strong>${streak}</strong><span class="streak-best"> Best: ${best}</span>`;
   }
-
-  if (currentSport === "nfl") {
-    const checked = document.querySelector('input[name="nfl-mode"]:checked');
-    const mode = checked ? checked.value : "active";
-    if (mode === "active") return data.players.filter((p) => p.is_active);
-    return data.players;
-  }
-
-  if (currentSport === "mlb") {
-    const modeChecked = document.querySelector('input[name="mlb-mode"]:checked');
-    const mode = modeChecked ? modeChecked.value : "active";
-    const typeChecked = document.querySelector('input[name="mlb-type"]:checked');
-    const statType = typeChecked ? typeChecked.value : "both";
-
-    let pool = data.players;
-    if (mode === "active") pool = pool.filter((p) => p.is_active);
-    if (statType !== "both") pool = pool.filter((p) => p.stat_type === statType);
-    return pool;
-  }
-
-  return data.players;
 }
 
-function fmtValue(v) {
+// ── Render ─────────────────────────────────────────────────────────────────
+function normalize(name) {
+  return name.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, "");
+}
+
+function fmtValue(v, isPct = false) {
   if (v === null || v === undefined || v === "") return "";
   if (typeof v === "number") {
-    return Number.isInteger(v) ? String(v) : v.toFixed(v < 1 && v > -1 ? 3 : 1).replace(/^0\./, ".").replace(/^-0\./, "-.");
+    if (isPct) return v.toFixed(3).replace(/^0\./, ".").replace(/^-0\./, "-.");
+    if (Number.isInteger(v)) return String(v);
+    return v.toFixed(1);
   }
   return String(v);
-}
-
-function renderHead(columns) {
-  const tr = document.createElement("tr");
-  tr.innerHTML = columns.map((c) => `<th>${c.label}</th>`).join("");
-  statsHead.innerHTML = "";
-  statsHead.appendChild(tr);
 }
 
 function renderTable(player) {
   const data = datasets[currentSport];
   const columns = data.columns[player.stat_type] || data.columns.default;
-  renderHead(columns);
 
-  const teamsHidden = hideTeams();
+  const tr = document.createElement("tr");
+  tr.innerHTML = columns.map((c) => `<th>${c.label}</th>`).join("");
+  statsHead.innerHTML = "";
+  statsHead.appendChild(tr);
+
   statsBody.innerHTML = "";
-  for (const s of player.seasons) {
-    const tr = document.createElement("tr");
-    tr.innerHTML = columns
-      .map((c) => {
-        if (c.key === "team" && teamsHidden) return "<td>???</td>";
-        return `<td>${fmtValue(s[c.key])}</td>`;
-      })
-      .join("");
-    statsBody.appendChild(tr);
+  for (let i = 0; i < player.seasons.length; i++) {
+    const s = player.seasons[i];
+    const row = document.createElement("tr");
+    row.innerHTML = columns.map((c) => {
+      if (c.key === "team") {
+        if (revealedIndices.has(i)) return `<td class="team-revealed">${fmtValue(s[c.key]) || "—"}</td>`;
+        if (lateRevealedIndices.has(i)) return `<td class="team-late">${fmtValue(s[c.key]) || "—"}</td>`;
+        return `<td class="team-hidden">???</td>`;
+      }
+      const isPct = c.label.endsWith("%");
+      return `<td>${fmtValue(s[c.key], isPct)}</td>`;
+    }).join("");
+    statsBody.appendChild(row);
   }
 }
 
 function updateTriesDisplay() {
-  triesEl.textContent = gameOver ? "" : `Tries left: ${triesLeft}`;
+  if (gameOver) { triesEl.textContent = ""; return; }
+  const left = 3 - wrongGuesses.length;
+  triesEl.textContent = `Tries left: ${left}`;
 }
 
-function pickRandomPlayer() {
-  const pool = getPlayerPool();
-  if (pool.length === 0) return;
-  current = pool[Math.floor(Math.random() * pool.length)];
-  triesLeft = 3;
+function renderWrongGuesses() {
+  if (!wrongGuesses.length) { wrongGuessesEl.innerHTML = ""; return; }
+  wrongGuessesEl.innerHTML = "Guessed: " + wrongGuesses.map((g) => `<span>${g}</span>`).join("");
+}
+
+function showResult(type, message) {
+  statusEl.textContent = message;
+  statusEl.className = "status " + type;
+  statusEl.classList.remove("result-pop");
+  void statusEl.offsetWidth;
+  statusEl.classList.add("result-pop");
+}
+
+// ── Game logic ─────────────────────────────────────────────────────────────
+function revealNextTeam() {
+  const next = revealOrder.find((i) => !revealedIndices.has(i));
+  if (next !== undefined) revealedIndices.add(next);
+}
+
+function resetGameUI() {
+  wrongGuesses = [];
+  revealedIndices = new Set();
+  lateRevealedIndices = new Set();
   gameOver = false;
   statusEl.textContent = "";
   statusEl.className = "status";
+  statusEl.classList.remove("result-pop");
   input.value = "";
   input.disabled = false;
   hideSuggestions();
+  renderWrongGuesses();
   updateTriesDisplay();
+}
+
+function startGame() {
+  resetGameUI();
+  if (currentMode === "daily") {
+    startDailyGame();
+  } else {
+    startInfiniteGame();
+  }
+  renderStreaks();
+}
+
+function startDailyGame() {
+  const today = todayUTC();
+  const s = loadStorage();
+  const saved = s.daily?.[currentSport];
+
+  current = getDailyPlayer(currentSport);
+  if (!current) return;
+
+  revealOrder = getDailyRevealOrder(current, currentSport);
+
+  if (saved && saved.date === today) {
+    // Restore saved state
+    wrongGuesses = saved.guesses || [];
+    revealedIndices = new Set(saved.revealedIndices || []);
+    lateRevealedIndices = new Set(saved.lateRevealedIndices || []);
+    gameOver = saved.solved || saved.failed;
+    renderWrongGuesses();
+    updateTriesDisplay();
+    if (saved.solved) {
+      showResult("correct", `Correct! It was ${current.full_name}.`);
+      input.disabled = true;
+    } else if (saved.failed) {
+      showResult("lost", `The answer was ${current.full_name}.`);
+      input.disabled = true;
+    }
+  } else {
+    saveDailyState(false, false);
+  }
+
+  renderTable(current);
+  if (!gameOver) input.focus();
+}
+
+function startInfiniteGame() {
+  const pool = getPool(currentSport);
+  if (!pool.length) return;
+  current = pool[Math.floor(Math.random() * pool.length)];
+  revealOrder = seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9));
   renderTable(current);
   input.focus();
 }
 
-function normalize(name) {
-  return name.trim().toLowerCase().replace(/[^a-z0-9 ]/g, "");
+function saveDailyState(solved, failed) {
+  const s = loadStorage();
+  if (!s.daily) s.daily = {};
+  s.daily[currentSport] = {
+    date: todayUTC(),
+    guesses: wrongGuesses,
+    solved,
+    failed,
+    revealedIndices: [...revealedIndices],
+    lateRevealedIndices: [...lateRevealedIndices],
+  };
+  saveStorage(s);
 }
 
+function updateDailyStreak(won) {
+  if (!won) return;
+  const today = todayUTC();
+  const s = loadStorage();
+  const ds = s.dailyStreak || { streak: 0, lastDate: null, bestStreak: 0 };
+  if (ds.lastDate === today) return; // already counted today
+  const prev = new Date(Date.now() - 86400000);
+  const yesterday = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
+  ds.streak = ds.lastDate === yesterday ? ds.streak + 1 : 1;
+  ds.lastDate = today;
+  ds.bestStreak = Math.max(ds.bestStreak || 0, ds.streak);
+  s.dailyStreak = ds;
+  saveStorage(s);
+}
+
+function updateInfiniteStreak(won) {
+  const s = loadStorage();
+  const is_ = s.infiniteStreak || { streak: 0, bestStreak: 0 };
+  is_.streak = won ? is_.streak + 1 : 0;
+  is_.bestStreak = Math.max(is_.bestStreak || 0, is_.streak);
+  s.infiniteStreak = is_;
+  saveStorage(s);
+}
+
+function submitGuess() {
+  if (gameOver) return;
+  const raw = input.value.trim();
+  const guess = normalize(raw);
+  if (!guess) return;
+
+  const pool = getPool(currentSport);
+  if (!pool.some((p) => normalize(p.full_name) === guess)) return;
+
+  hideSuggestions();
+  input.value = "";
+
+  if (guess === normalize(current.full_name)) {
+    gameOver = true;
+    input.disabled = true;
+    showResult("correct", `Correct! It was ${current.full_name}.`);
+    updateTriesDisplay();
+    if (currentMode === "daily") { saveDailyState(true, false); updateDailyStreak(true); }
+    else { updateInfiniteStreak(true); }
+    renderStreaks();
+    return;
+  }
+
+  wrongGuesses.push(raw);
+  const triesLeft = 3 - wrongGuesses.length;
+  if (triesLeft > 0) revealNextTeam();
+  renderWrongGuesses();
+  renderTable(current);
+  if (triesLeft <= 0) {
+    gameOver = true;
+    input.disabled = true;
+    for (let i = 0; i < current.seasons.length; i++) {
+      if (!revealedIndices.has(i)) lateRevealedIndices.add(i);
+    }
+    renderTable(current);
+    showResult("lost", `The answer was ${current.full_name}.`);
+    if (currentMode === "daily") { saveDailyState(false, true); }
+    else { updateInfiniteStreak(false); }
+  } else {
+    showResult("wrong", `Wrong — ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`);
+    if (currentMode === "daily") saveDailyState(false, false);
+    input.focus();
+  }
+  updateTriesDisplay();
+  renderStreaks();
+}
+
+// ── Suggestions ────────────────────────────────────────────────────────────
 function getSuggestions(query) {
   const qWords = normalize(query).split(" ").filter(Boolean);
-  if (qWords.length === 0) return [];
-  const pool = getPlayerPool();
+  if (!qWords.length) return [];
+  const pool = getPool(currentSport);
   const matches = [];
   for (const p of pool) {
     const tokens = normalize(p.full_name).split(" ");
@@ -148,145 +339,111 @@ function hideSuggestions() {
 
 function renderSuggestions(matches) {
   activeSuggestion = -1;
-  if (matches.length === 0) {
-    hideSuggestions();
-    return;
-  }
-  suggestionsEl.innerHTML = matches
-    .map((p, i) => `<div class="suggestion-item" data-index="${i}">${p.full_name}</div>`)
-    .join("");
+  if (!matches.length) { hideSuggestions(); return; }
+  suggestionsEl.innerHTML = matches.map((p, i) =>
+    `<div class="suggestion-item" data-index="${i}">${p.full_name}</div>`
+  ).join("");
   suggestionsEl.classList.add("open");
   suggestionsEl.querySelectorAll(".suggestion-item").forEach((el) => {
     el.addEventListener("mousedown", (e) => {
       e.preventDefault();
-      selectSuggestion(matches[Number(el.dataset.index)].full_name);
+      input.value = el.textContent;
+      hideSuggestions();
+      submitGuess();
     });
   });
 }
 
-function selectSuggestion(fullName) {
-  input.value = fullName;
-  hideSuggestions();
-  input.focus();
-}
-
 function updateActiveSuggestionHighlight(items) {
   items.forEach((el, i) => el.classList.toggle("active", i === activeSuggestion));
-  if (activeSuggestion >= 0 && items[activeSuggestion]) {
-    items[activeSuggestion].scrollIntoView({ block: "nearest" });
-  }
+  if (activeSuggestion >= 0 && items[activeSuggestion]) items[activeSuggestion].scrollIntoView({ block: "nearest" });
 }
 
-function submitGuess() {
-  if (gameOver) return;
-  const guess = normalize(input.value);
-  if (!guess) return;
+// ── Sport / Mode switching ─────────────────────────────────────────────────
+function switchSport(sport) {
+  currentSport = sport;
+  document.querySelectorAll(".sport-tab").forEach((el) => el.classList.toggle("active", el.dataset.sport === sport));
+  loadAndStart();
+}
 
-  if (guess === normalize(current.full_name)) {
-    statusEl.textContent = `Correct! It was ${current.full_name}.`;
-    statusEl.className = "status correct";
-    gameOver = true;
-    updateTriesDisplay();
-    input.disabled = true;
-    return;
-  }
+const infinitePoolTabs = document.getElementById("infinite-pool-tabs");
 
-  triesLeft -= 1;
-  if (triesLeft <= 0) {
-    statusEl.textContent = `Out of tries! It was ${current.full_name}.`;
-    statusEl.className = "status lost";
-    gameOver = true;
-    input.disabled = true;
+function switchMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll(".mode-tab").forEach((el) => el.classList.toggle("active", el.dataset.mode === mode));
+  newPlayerBtn.style.display = mode === "infinite" ? "" : "none";
+  infinitePoolTabs.style.display = mode === "infinite" ? "" : "none";
+  loadAndStart();
+}
+
+function loadAndStart() {
+  if (datasets[currentSport]) {
+    startGame();
   } else {
-    statusEl.textContent = "Wrong, try again.";
-    statusEl.className = "status wrong";
-  }
-  updateTriesDisplay();
-  input.value = "";
-  input.focus();
-}
-
-function loadSport(sport) {
-  if (datasets[sport]) {
-    currentSport = sport;
-    pickRandomPlayer();
-    return;
-  }
-  fetch(SPORT_FILES[sport])
-    .then((r) => r.json())
-    .then((data) => {
-      datasets[sport] = data;
-      currentSport = sport;
-      pickRandomPlayer();
+    fetch(SPORT_FILES[currentSport]).then((r) => r.json()).then((data) => {
+      datasets[currentSport] = data;
+      startGame();
     });
+  }
 }
 
+// ── Event listeners ────────────────────────────────────────────────────────
 document.getElementById("guess-btn").addEventListener("click", submitGuess);
-document.getElementById("new-player-btn").addEventListener("click", pickRandomPlayer);
+newPlayerBtn.addEventListener("click", () => { if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); } });
 
-input.addEventListener("input", () => {
-  if (gameOver) return;
-  renderSuggestions(getSuggestions(input.value));
-});
+input.addEventListener("input", () => { if (!gameOver) renderSuggestions(getSuggestions(input.value)); });
 
 input.addEventListener("keydown", (e) => {
   const items = Array.from(suggestionsEl.querySelectorAll(".suggestion-item"));
-  const isOpen = suggestionsEl.classList.contains("open") && items.length > 0;
-
-  if (isOpen && e.key === "ArrowDown") {
-    e.preventDefault();
-    activeSuggestion = (activeSuggestion + 1) % items.length;
-    updateActiveSuggestionHighlight(items);
-    return;
-  }
-  if (isOpen && e.key === "ArrowUp") {
-    e.preventDefault();
-    activeSuggestion = (activeSuggestion - 1 + items.length) % items.length;
-    updateActiveSuggestionHighlight(items);
-    return;
-  }
-  if (isOpen && e.key === "Escape") {
-    hideSuggestions();
-    return;
-  }
+  const isOpen = suggestionsEl.classList.contains("open") && items.length;
+  if (isOpen && e.key === "ArrowDown") { e.preventDefault(); activeSuggestion = (activeSuggestion + 1) % items.length; updateActiveSuggestionHighlight(items); return; }
+  if (isOpen && e.key === "ArrowUp") { e.preventDefault(); activeSuggestion = (activeSuggestion - 1 + items.length) % items.length; updateActiveSuggestionHighlight(items); return; }
+  if (isOpen && e.key === "Escape") { hideSuggestions(); return; }
   if (e.key === "Enter") {
-    if (isOpen && activeSuggestion >= 0) {
-      e.preventDefault();
-      selectSuggestion(items[activeSuggestion].textContent);
-      return;
-    }
+    if (isOpen && activeSuggestion >= 0) { e.preventDefault(); input.value = items[activeSuggestion].textContent; hideSuggestions(); submitGuess(); return; }
     hideSuggestions();
     submitGuess();
   }
 });
 
-input.addEventListener("blur", () => {
-  setTimeout(hideSuggestions, 100);
-});
+input.addEventListener("blur", () => setTimeout(hideSuggestions, 100));
 
-document.getElementById("hide-teams").addEventListener("change", () => renderTable(current));
-
-document.querySelectorAll('input[name="mode"]').forEach((el) => {
-  el.addEventListener("change", pickRandomPlayer);
-});
-document.querySelectorAll('input[name="nfl-mode"]').forEach((el) => {
-  el.addEventListener("change", pickRandomPlayer);
-});
-document.querySelectorAll('input[name="mlb-mode"]').forEach((el) => {
-  el.addEventListener("change", pickRandomPlayer);
-});
-document.querySelectorAll('input[name="mlb-type"]').forEach((el) => {
-  el.addEventListener("change", pickRandomPlayer);
-});
-
-document.querySelectorAll('input[name="sport"]').forEach((el) => {
-  el.addEventListener("change", (e) => {
-    nbaModeArea.style.display = e.target.value === "nba" ? "" : "none";
-    nflModeArea.style.display = e.target.value === "nfl" ? "" : "none";
-    mlbModeArea.style.display = e.target.value === "mlb" ? "" : "none";
-    mlbTypeArea.style.display = e.target.value === "mlb" ? "" : "none";
-    loadSport(e.target.value);
+document.querySelectorAll(".sport-tab").forEach((el) => el.addEventListener("click", () => switchSport(el.dataset.sport)));
+document.querySelectorAll(".mode-tab[data-mode]").forEach((el) => el.addEventListener("click", () => switchMode(el.dataset.mode)));
+document.querySelectorAll("[data-pool]").forEach((el) => {
+  el.addEventListener("click", () => {
+    infinitePool = el.dataset.pool;
+    document.querySelectorAll("[data-pool]").forEach(b => b.classList.toggle("active", b.dataset.pool === infinitePool));
+    resetGameUI();
+    startInfiniteGame();
+    renderStreaks();
   });
 });
 
-loadSport("nba");
+// ── Modals ─────────────────────────────────────────────────────────────────
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+document.getElementById("info-btn").addEventListener("click", () => openModal("info-modal"));
+document.getElementById("feedback-btn").addEventListener("click", () => {
+  document.getElementById("feedback-sport").value = currentSport.toUpperCase();
+  openModal("feedback-modal");
+});
+document.querySelectorAll(".modal-close").forEach((btn) => btn.addEventListener("click", () => closeModal(btn.dataset.close)));
+document.querySelectorAll(".modal-overlay").forEach((overlay) => overlay.addEventListener("click", (e) => { if (e.target === overlay) closeModal(overlay.id); }));
+
+document.getElementById("feedback-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  try {
+    const res = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } });
+    if (res.ok) {
+      form.reset();
+      document.getElementById("feedback-success").style.display = "block";
+      setTimeout(() => { document.getElementById("feedback-success").style.display = "none"; closeModal("feedback-modal"); }, 2500);
+    }
+  } catch (_) {}
+});
+
+// ── Init ───────────────────────────────────────────────────────────────────
+loadAndStart();
