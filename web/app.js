@@ -349,7 +349,7 @@ function getPool(sport) {
   return all.filter((p) => {
     const baseOk = wantActive
       ? p.is_active && p._activeEligible
-      : !p.is_active && p._alltimeEligible;
+      : p._alltimeEligible;  // All-Time: everyone meeting the career threshold
     return baseOk && passesEraTeamFilter(p);
   });
 }
