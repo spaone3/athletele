@@ -2,6 +2,90 @@ const SPORT_FILES = { nba: "data/nba.json", mlb: "data/mlb.json", nfl: "data/nfl
 const SPORTS = ["nba", "mlb", "nfl", "nhl"];
 const STORAGE_KEY = "athletele_v1";
 
+// ── Team logo banks (grouped by conference → division; each conference = 1 row) ──
+// [abbr shown, ESPN CDN slug, full name]
+const TEAM_LOGOS = {
+  nba: [
+    // Eastern
+    [
+      [["BOS","bos","Celtics"],["BKN","bkn","Nets"],["NYK","ny","Knicks"],["PHI","phi","76ers"],["TOR","tor","Raptors"]],
+      [["CHI","chi","Bulls"],["CLE","cle","Cavaliers"],["DET","det","Pistons"],["IND","ind","Pacers"],["MIL","mil","Bucks"]],
+      [["ATL","atl","Hawks"],["CHA","cha","Hornets"],["MIA","mia","Heat"],["ORL","orl","Magic"],["WAS","wsh","Wizards"]],
+    ],
+    // Western
+    [
+      [["DEN","den","Nuggets"],["MIN","min","Timberwolves"],["OKC","okc","Thunder"],["POR","por","Trail Blazers"],["UTA","utah","Jazz"]],
+      [["GSW","gs","Warriors"],["LAC","lac","Clippers"],["LAL","lal","Lakers"],["PHX","phx","Suns"],["SAC","sac","Kings"]],
+      [["DAL","dal","Mavericks"],["HOU","hou","Rockets"],["MEM","mem","Grizzlies"],["NOP","no","Pelicans"],["SAS","sa","Spurs"]],
+    ],
+  ],
+  mlb: [
+    // AL
+    [
+      [["BAL","bal","Orioles"],["BOS","bos","Red Sox"],["NYY","nyy","Yankees"],["TB","tb","Rays"],["TOR","tor","Blue Jays"]],
+      [["CHW","chw","White Sox"],["CLE","cle","Guardians"],["DET","det","Tigers"],["KC","kc","Royals"],["MIN","min","Twins"]],
+      [["HOU","hou","Astros"],["LAA","laa","Angels"],["OAK","oak","Athletics"],["SEA","sea","Mariners"],["TEX","tex","Rangers"]],
+    ],
+    // NL
+    [
+      [["ATL","atl","Braves"],["MIA","mia","Marlins"],["NYM","nym","Mets"],["PHI","phi","Phillies"],["WSH","wsh","Nationals"]],
+      [["CHC","chc","Cubs"],["CIN","cin","Reds"],["MIL","mil","Brewers"],["PIT","pit","Pirates"],["STL","stl","Cardinals"]],
+      [["ARI","ari","Diamondbacks"],["COL","col","Rockies"],["LAD","lad","Dodgers"],["SD","sd","Padres"],["SF","sf","Giants"]],
+    ],
+  ],
+  nfl: [
+    // AFC
+    [
+      [["BUF","buf","Bills"],["MIA","mia","Dolphins"],["NE","ne","Patriots"],["NYJ","nyj","Jets"]],
+      [["BAL","bal","Ravens"],["CIN","cin","Bengals"],["CLE","cle","Browns"],["PIT","pit","Steelers"]],
+      [["HOU","hou","Texans"],["IND","ind","Colts"],["JAX","jax","Jaguars"],["TEN","ten","Titans"]],
+      [["DEN","den","Broncos"],["KC","kc","Chiefs"],["LV","lv","Raiders"],["LAC","lac","Chargers"]],
+    ],
+    // NFC
+    [
+      [["DAL","dal","Cowboys"],["NYG","nyg","Giants"],["PHI","phi","Eagles"],["WAS","wsh","Commanders"]],
+      [["CHI","chi","Bears"],["DET","det","Lions"],["GB","gb","Packers"],["MIN","min","Vikings"]],
+      [["ATL","atl","Falcons"],["CAR","car","Panthers"],["NO","no","Saints"],["TB","tb","Buccaneers"]],
+      [["ARI","ari","Cardinals"],["LAR","lar","Rams"],["SF","sf","49ers"],["SEA","sea","Seahawks"]],
+    ],
+  ],
+  nhl: [
+    // Eastern
+    [
+      [["BOS","bos","Bruins"],["BUF","buf","Sabres"],["DET","det","Red Wings"],["FLA","fla","Panthers"],["MTL","mtl","Canadiens"],["OTT","ott","Senators"],["TBL","tb","Lightning"],["TOR","tor","Maple Leafs"]],
+      [["CAR","car","Hurricanes"],["CBJ","cbj","Blue Jackets"],["NJD","nj","Devils"],["NYI","nyi","Islanders"],["NYR","nyr","Rangers"],["PHI","phi","Flyers"],["PIT","pit","Penguins"],["WSH","wsh","Capitals"]],
+    ],
+    // Western
+    [
+      [["CHI","chi","Blackhawks"],["COL","col","Avalanche"],["DAL","dal","Stars"],["MIN","min","Wild"],["NSH","nsh","Predators"],["STL","stl","Blues"],["UTA","utah","Utah HC"],["WPG","wpg","Jets"]],
+      [["ANA","ana","Ducks"],["CGY","cgy","Flames"],["EDM","edm","Oilers"],["LAK","la","Kings"],["SJS","sj","Sharks"],["SEA","sea","Kraken"],["VAN","van","Canucks"],["VGK","vgs","Golden Knights"]],
+    ],
+  ],
+};
+
+function renderLogoBank() {
+  const bank = document.getElementById("logo-bank");
+  if (!bank) return;
+  const conferences = TEAM_LOGOS[currentSport] || [];
+  bank.innerHTML = conferences.map((divisions) => `
+    <div class="logo-row">
+      ${divisions.map((teams) => `
+        <div class="logo-division">
+          ${teams.map(([abbr, slug, name]) => `
+            <div class="team-logo" title="${name} (${abbr})">
+              <img src="https://a.espncdn.com/i/teamlogos/${currentSport}/500/${slug}.png"
+                   alt="${name}"
+                   onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+              <span class="team-abbr-fallback">${abbr}</span>
+              <span class="team-abbr-label">${abbr}</span>
+            </div>
+          `).join("")}
+        </div>
+      `).join("")}
+    </div>
+  `).join("");
+}
+
 // ── State ──────────────────────────────────────────────────────────────────
 let datasets = {};
 let currentSport = "nba";
@@ -367,6 +451,7 @@ function updateActiveSuggestionHighlight(items) {
 function switchSport(sport) {
   currentSport = sport;
   document.querySelectorAll(".sport-tab").forEach((el) => el.classList.toggle("active", el.dataset.sport === sport));
+  renderLogoBank();
   loadAndStart();
 }
 
@@ -450,4 +535,5 @@ document.getElementById("feedback-form").addEventListener("submit", async (e) =>
 });
 
 // ── Init ───────────────────────────────────────────────────────────────────
+renderLogoBank();
 loadAndStart();
