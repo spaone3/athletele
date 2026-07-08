@@ -285,6 +285,10 @@ function submitGuess() {
   if (guess === normalize(current.full_name)) {
     gameOver = true;
     input.disabled = true;
+    for (let i = 0; i < current.seasons.length; i++) {
+      if (!revealedIndices.has(i)) lateRevealedIndices.add(i);
+    }
+    renderTable(current);
     showResult("correct", `Correct! It was ${current.full_name}.`);
     updateTriesDisplay();
     if (currentMode === "daily") { saveDailyState(true, false); updateDailyStreak(true); }
