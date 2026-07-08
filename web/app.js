@@ -218,10 +218,12 @@ function playWinSound() {
   );
 }
 
-// Falling two-note "womp" — soft, not harsh.
+// Gentle descending three-note phrase — soft and friendly, a "nice try"
+// rather than a buzzer. Smooth triangle waveform, low volume.
 function playLoseSound() {
-  playNote(311.13, 0, 0.32, "sawtooth", 0.12);   // Eb4
-  playNote(233.08, 0.16, 0.42, "sawtooth", 0.12); // Bb3
+  playNote(440.0, 0,    0.26, "triangle", 0.14); // A4
+  playNote(392.0, 0.15, 0.30, "triangle", 0.14); // G4
+  playNote(329.63, 0.3, 0.5,  "triangle", 0.13); // E4
 }
 
 // ── Persistence ────────────────────────────────────────────────────────────
