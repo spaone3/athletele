@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(pip show *)",
+      "Bash(pip install *)",
+      "Bash(python -c ' *)",
+      "Bash(python fetch_data.py)",
+      "Bash(python build_dataset.py)",
+      "Bash(python -m http.server 8000)",
+      "Bash(python fetch_data.py all)",
+      "Bash(python fetch_other_sports.py)",
+      "Bash(netstat -ano)",
+      "Bash(python fetch_nfl_active.py)",
+      "Bash(python fetch_nfl_alltime.py)"
+    ]
+  }
+}

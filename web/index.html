@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Athletele</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="container">
+  <h1>Athletele</h1>
+  <p class="subtitle">Based on their season-by-season stat line, who is this?</p>
+
+  <div class="mode-area">
+    <label><input type="radio" name="sport" value="nba" checked> NBA</label>
+    <label><input type="radio" name="sport" value="mlb"> MLB</label>
+    <label><input type="radio" name="sport" value="nfl"> NFL</label>
+    <label><input type="radio" name="sport" value="nhl"> NHL</label>
+  </div>
+
+  <div class="mode-area" id="nba-mode-area">
+    <label><input type="radio" name="mode" value="active" checked> Active Players</label>
+    <label><input type="radio" name="mode" value="all"> All-Time Players</label>
+    <label><input type="radio" name="mode" value="20ppg"> 20+ PPG Season</label>
+  </div>
+  <div class="mode-area" id="nfl-mode-area" style="display:none">
+    <label><input type="radio" name="nfl-mode" value="active" checked> Active Players</label>
+    <label><input type="radio" name="nfl-mode" value="all"> All-Time Players</label>
+  </div>
+  <div class="mode-area" id="mlb-mode-area" style="display:none">
+    <label><input type="radio" name="mlb-mode" value="active" checked> Active Players</label>
+    <label><input type="radio" name="mlb-mode" value="all"> All-Time Players</label>
+  </div>
+  <div class="mode-area" id="mlb-type-area" style="display:none">
+    <label><input type="radio" name="mlb-type" value="both" checked> Hitters + Pitchers</label>
+    <label><input type="radio" name="mlb-type" value="hitting"> Hitters Only</label>
+    <label><input type="radio" name="mlb-type" value="pitching"> Pitchers Only</label>
+  </div>
+  <div class="mode-area">
+    <label><input type="checkbox" id="hide-teams"> Hide Team Names</label>
+  </div>
+
+  <div class="guess-area">
+    <div class="input-wrap">
+      <input id="guess-input" type="text" placeholder="Enter player name..." autocomplete="off">
+      <div id="suggestions" class="suggestions"></div>
+    </div>
+    <button id="guess-btn">Guess</button>
+    <button id="new-player-btn">New Player</button>
+  </div>
+
+  <div class="tries" id="tries"></div>
+  <div class="status" id="status"></div>
+
+  <table>
+    <thead id="stats-head"></thead>
+    <tbody id="stats-body"></tbody>
+  </table>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
