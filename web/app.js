@@ -135,6 +135,37 @@ function renderLogoBank() {
   `).join("");
 }
 
+// ── URL state (sport / mode / pool / era / team) ──────────────────────────
+function readUrlState() {
+  const q = new URLSearchParams(window.location.search);
+  const rawSport = (q.get("sport") || "").toLowerCase();
+  const rawMode = (q.get("mode") || "").toLowerCase();
+  const rawPool = (q.get("pool") || "").toLowerCase();
+  return {
+    sport: SPORTS.includes(rawSport) ? rawSport : null,
+    mode: ["daily", "infinite"].includes(rawMode) ? rawMode : null,
+    pool: ["active", "alltime"].includes(rawPool) ? rawPool : null,
+    era: parseInt(q.get("era")) || 0,
+    team: q.get("team") || "",
+  };
+}
+
+function writeUrlState() {
+  const p = new URLSearchParams();
+  if (currentSport !== "nba") p.set("sport", currentSport);
+  if (currentMode !== "daily") p.set("mode", currentMode);
+  if (currentPool !== "active") p.set("pool", currentPool);
+  if (currentMode === "infinite" && currentPool === "alltime") {
+    if (decadeCutoff) p.set("era", String(decadeCutoff));
+    if (teamFilter) p.set("team", teamFilter);
+  }
+  const qs = p.toString();
+  const newUrl = window.location.pathname + (qs ? "?" + qs : "");
+  if (newUrl !== window.location.pathname + window.location.search) {
+    history.replaceState(null, "", newUrl);
+  }
+}
+
 // ── State ──────────────────────────────────────────────────────────────────
 let datasets = {};
 let currentSport = "nba";
@@ -663,10 +694,17 @@ function updateActiveSuggestionHighlight(items) {
 // ── Sport / Mode switching ─────────────────────────────────────────────────
 function switchSport(sport) {
   currentSport = sport;
-  document.querySelectorAll(".sport-tab").forEach((el) => el.classList.toggle("active", el.dataset.sport === sport));
+  currentMode = "daily";
+  currentPool = "active";
+  decadeCutoff = 0;
   teamFilter = "";
+  document.querySelectorAll(".sport-tab").forEach((el) => el.classList.toggle("active", el.dataset.sport === sport));
+  document.querySelectorAll(".mode-tab[data-mode]").forEach((el) => el.classList.toggle("active", el.dataset.mode === "daily"));
+  document.querySelectorAll("[data-pool]").forEach((el) => el.classList.toggle("active", el.dataset.pool === "active"));
   populateTeamDropdown();
+  updateDecadeRowVisibility();
   renderLogoBank();
+  writeUrlState();
   loadAndStart();
 }
 
@@ -676,6 +714,7 @@ function switchMode(mode) {
   currentPool = "active";
   document.querySelectorAll("[data-pool]").forEach((b) => b.classList.toggle("active", b.dataset.pool === "active"));
   updateDecadeRowVisibility();
+  writeUrlState();
   loadAndStart();
 }
 
@@ -750,17 +789,20 @@ document.querySelectorAll("[data-pool]").forEach((el) => {
     currentPool = el.dataset.pool;
     document.querySelectorAll("[data-pool]").forEach(b => b.classList.toggle("active", b.dataset.pool === currentPool));
     updateDecadeRowVisibility();
+    writeUrlState();
     startGame();
   });
 });
 
 document.getElementById("decade-filter").addEventListener("change", (e) => {
   decadeCutoff = parseInt(e.target.value) || 0;
+  writeUrlState();
   if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); }
 });
 
 document.getElementById("team-filter").addEventListener("change", (e) => {
   teamFilter = e.target.value || "";
+  writeUrlState();
   if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); }
 });
 
@@ -830,6 +872,27 @@ document.getElementById("feedback-form").addEventListener("submit", async (e) =>
 });
 
 // ── Init ───────────────────────────────────────────────────────────────────
+(function applyInitialUrlState() {
+  const u = readUrlState();
+  if (u.sport) currentSport = u.sport;
+  if (u.mode) currentMode = u.mode;
+  if (u.pool) currentPool = u.pool;
+  if (u.era) decadeCutoff = u.era;
+  if (u.team) teamFilter = u.team;
+  // Sync visible tab highlighting to match the initial state
+  document.querySelectorAll(".sport-tab").forEach((el) =>
+    el.classList.toggle("active", el.dataset.sport === currentSport));
+  document.querySelectorAll(".mode-tab[data-mode]").forEach((el) =>
+    el.classList.toggle("active", el.dataset.mode === currentMode));
+  document.querySelectorAll("[data-pool]").forEach((el) =>
+    el.classList.toggle("active", el.dataset.pool === currentPool));
+  const dsel = document.getElementById("decade-filter");
+  if (dsel) dsel.value = String(decadeCutoff || 0);
+  updateDecadeRowVisibility();
+})();
 renderLogoBank();
 populateTeamDropdown();
+// team dropdown is populated per-sport; if a team was in URL, reselect it
+const _tsel = document.getElementById("team-filter");
+if (_tsel && teamFilter) _tsel.value = teamFilter;
 loadAndStart();
