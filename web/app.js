@@ -63,6 +63,55 @@ const TEAM_LOGOS = {
   ],
 };
 
+// Aliases: data-source abbrs that don't match a TEAM_LOGOS entry but map to a current franchise
+const TEAM_SLUG_ALIAS = {
+  nba: { GOS: "gs", SDC: "lac", KCK: "sac", NJN: "bkn", SEA: "okc", VAN: "mem" },
+  mlb: { ATH: "oak", AZ: "ari", CWS: "chw" },
+  nfl: { LA: "lar" },
+  nhl: {
+    // HR uses these current-team abbrs that differ from TEAM_LOGOS keys
+    TBL: "tb", LAK: "la", SJS: "sj", NJD: "nj", VGK: "vgs",
+    // Franchise-continuity for relocated teams
+    WPG: "wpg", ATL: "wpg", // Atlanta Thrashers → Winnipeg Jets
+    ARI: "utah", PHX: "utah", // Coyotes → Utah Mammoth
+    HFD: "car", // Hartford Whalers → Carolina Hurricanes
+    QUE: "col", // Quebec Nordiques → Colorado Avalanche
+    MNS: "dal", // Minnesota North Stars → Dallas Stars (MIN itself stays as current Wild)
+    KCS: "nj", CLR: "nj", // KC Scouts → Colorado Rockies (NHL) → NJ Devils
+    // Full-name aliases kept for backward compat with any old cached JSON
+    Avalanche: "col", Blackhawks: "chi", "Blue Jackets": "cbj",
+    Bruins: "bos", Canadiens: "mtl", Canucks: "van",
+    Devils: "nj", Ducks: "ana", Flames: "cgy",
+    Hurricanes: "car", Jets: "wpg", Kings: "la",
+    Kraken: "sea", Lightning: "tb", Mammoth: "utah",
+    "Maple Leafs": "tor", Oilers: "edm", Predators: "nsh",
+    Sabres: "buf", Senators: "ott", Wild: "min",
+  },
+};
+
+const _teamSlugCache = {};
+function getTeamSlugMap(sport) {
+  if (_teamSlugCache[sport]) return _teamSlugCache[sport];
+  const map = {};
+  for (const divisions of (TEAM_LOGOS[sport] || [])) {
+    for (const teams of divisions) {
+      for (const [abbr, slug] of teams) map[abbr] = slug;
+    }
+  }
+  Object.assign(map, TEAM_SLUG_ALIAS[sport] || {});
+  _teamSlugCache[sport] = map;
+  return map;
+}
+
+function teamCellContent(teamVal, sport) {
+  const slug = getTeamSlugMap(sport)[teamVal];
+  if (!slug) return teamVal;
+  return `<span class="team-cell">
+    <img class="team-cell-logo" src="https://a.espncdn.com/i/teamlogos/${sport}/500/${slug}.png" alt="${teamVal}" title="${teamVal}" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+    <span class="team-cell-abbr" style="display:none">${teamVal}</span>
+  </span>`;
+}
+
 function renderLogoBank() {
   const bank = document.getElementById("logo-bank");
   if (!bank) return;
@@ -90,7 +139,9 @@ function renderLogoBank() {
 let datasets = {};
 let currentSport = "nba";
 let currentMode = "daily";
-let infinitePool = "active"; // "active" | "alltime"
+let currentPool = "active"; // "active" | "alltime" — applies to both Daily and Infinite
+let decadeCutoff = 0; // 0 = all eras; else min season start year (Infinite All-Time only)
+let teamFilter = "";  // "" = all teams; else team abbr (Infinite All-Time only)
 let current = null;
 let gameOver = false;
 let wrongGuesses = [];
@@ -137,23 +188,152 @@ function seededShuffle(arr, seed) {
   return a;
 }
 
+// ── Eligibility filters (per-sport quality gate) ───────────────────────────
+const ELIGIBILITY = {
+  active: {
+    nba: (p) => p.seasons.some((s) => (s.pts || 0) >= 8),
+    nfl: (p) => p.seasons.some((s) =>
+      (s.pass_yds || 0) >= 400 || (s.rush_yds || 0) >= 400 || (s.rec_yds || 0) >= 400),
+    mlb: (p) => {
+      const t = p.stat_type === "pitching" ? 20 : 120;
+      return p.seasons.some((s) => (s.g || 0) >= t);
+    },
+    nhl: (p) => {
+      if (p.stat_type === "goalie") {
+        return p.seasons.some((s) => (s.gp || 0) >= 15);
+      }
+      return p.seasons.some((s) => (s.pts || 0) >= 20);
+    },
+  },
+  alltime: {
+    nba: (p) => p.seasons.filter((s) => (s.pts || 0) >= 10).length >= 3,
+    nfl: (p) => {
+      let pass = 0, rush = 0, rec = 0;
+      for (const s of p.seasons) {
+        pass += s.pass_yds || 0;
+        rush += s.rush_yds || 0;
+        rec += s.rec_yds || 0;
+      }
+      return pass >= 4000 || rush >= 1500 || rec >= 1500;
+    },
+    mlb: (p) => {
+      if (p.stat_type === "pitching") {
+        let g = 0, ip = 0;
+        for (const s of p.seasons) { g += s.g || 0; ip += parseFloat(s.ip) || 0; }
+        return g >= 200 || ip >= 500;
+      }
+      let g = 0;
+      for (const s of p.seasons) g += s.g || 0;
+      return g >= 500;
+    },
+    nhl: (p) => {
+      if (p.stat_type === "goalie") {
+        let gp = 0, w = 0;
+        for (const s of p.seasons) { gp += s.gp || 0; w += s.w || 0; }
+        return gp >= 100 || w >= 40;
+      }
+      let gp = 0, pts = 0;
+      for (const s of p.seasons) { gp += s.gp || 0; pts += s.pts || 0; }
+      return gp >= 300 || pts >= 200;
+    },
+  },
+};
+
+function computeEligibility(sport, data) {
+  const a = ELIGIBILITY.active[sport];
+  const t = ELIGIBILITY.alltime[sport];
+  for (const p of data.players) {
+    p._activeEligible = a ? a(p) : true;
+    p._alltimeEligible = t ? t(p) : true;
+  }
+}
+
+// Collapse per-team split rows within a season into a single "NTM" row.
+// The source data has an aggregate row (empty team) followed by team rows.
+function collapseMlbSeasons(player) {
+  const groups = {};
+  const order = [];
+  for (const s of player.seasons) {
+    if (!(s.season in groups)) { groups[s.season] = []; order.push(s.season); }
+    groups[s.season].push(s);
+  }
+  const out = [];
+  for (const season of order) {
+    const rows = groups[season];
+    if (rows.length === 1) { out.push(rows[0]); continue; }
+    const agg = rows.find((r) => !r.team) || rows[0];
+    const teamRows = rows.filter((r) => r.team);
+    const label = teamRows.length >= 2 ? `${teamRows.length}TM` : (agg.team || (teamRows[0] && teamRows[0].team) || "");
+    out.push({ ...agg, team: label });
+  }
+  player.seasons = out;
+}
+
+const PREPROCESS = {
+  mlb: (data) => { for (const p of data.players) collapseMlbSeasons(p); },
+};
+
+function preprocess(sport, data) {
+  const fn = PREPROCESS[sport];
+  if (fn) fn(data);
+}
+
+// Season start year, handling NBA "1979-80", NFL/MLB int year, and NHL 20172018 compressed.
+function seasonStartYear(s) {
+  return parseInt(String(s.season ?? "").slice(0, 4)) || 0;
+}
+
+function passesDecadeFilter(p) {
+  if (!decadeCutoff || currentMode !== "infinite" || currentPool !== "alltime") return true;
+  return p.seasons.some((s) => seasonStartYear(s) >= decadeCutoff);
+}
+
+function getTeamFamily(sport, abbr) {
+  // Returns the set of abbrs that map to the same modern franchise (via TEAM_LOGOS + aliases).
+  if (!abbr) return null;
+  const slugMap = getTeamSlugMap(sport);
+  const targetSlug = slugMap[abbr];
+  if (!targetSlug) return new Set([abbr]);
+  const family = new Set();
+  for (const [code, slug] of Object.entries(slugMap)) {
+    if (slug === targetSlug) family.add(code);
+  }
+  return family;
+}
+
+function passesTeamFilter(p) {
+  if (!teamFilter || currentMode !== "infinite" || currentPool !== "alltime") return true;
+  const family = getTeamFamily(currentSport, teamFilter);
+  if (!family) return true;
+  return p.seasons.some((s) => family.has(s.team));
+}
+
 // ── Player pools ───────────────────────────────────────────────────────────
 function getPool(sport) {
   const all = datasets[sport]?.players || [];
-  if (currentMode === "daily") return all.filter(p => p.is_active);
-  return infinitePool === "active" ? all.filter(p => p.is_active) : all;
+  const wantActive = currentPool === "active";
+  return all.filter((p) => {
+    const baseOk = wantActive
+      ? p.is_active && p._activeEligible
+      : !p.is_active && p._alltimeEligible;
+    return baseOk && passesDecadeFilter(p) && passesTeamFilter(p);
+  });
 }
 
 function getDailyPlayer(sport) {
-  const pool = datasets[sport]?.players.filter(p => p.is_active) || [];
+  const isAlltime = currentPool === "alltime";
+  const pool = (datasets[sport]?.players || []).filter(p => isAlltime
+    ? (!p.is_active && p._alltimeEligible)
+    : (p.is_active && p._activeEligible));
   if (!pool.length) return null;
-  const seed = dateSeed(todayUTC(), SPORTS.indexOf(sport));
+  const seed = dateSeed(todayUTC(), SPORTS.indexOf(sport) + (isAlltime ? 1000 : 0));
   return pool[seed % pool.length];
 }
 
 function getDailyRevealOrder(player, sport) {
   const n = player.seasons.length;
-  const seed = dateSeed(todayUTC(), SPORTS.indexOf(sport) + 100);
+  const isAlltime = currentPool === "alltime";
+  const seed = dateSeed(todayUTC(), SPORTS.indexOf(sport) + 100 + (isAlltime ? 1000 : 0));
   return seededShuffle([...Array(n).keys()], seed);
 }
 
@@ -169,17 +349,35 @@ const suggestionsEl = document.getElementById("suggestions");
 const newPlayerBtn = document.getElementById("new-player-btn");
 let activeSuggestion = -1;
 
+// ── Per-sport, per-pool storage helpers ────────────────────────────────────
+// Shape: s[key][sport][pool] = value
+function getPoolBucket(key, sport, pool) {
+  const s = loadStorage();
+  const sportEntry = s[key] && s[key][sport];
+  if (!sportEntry || typeof sportEntry !== "object") return null;
+  // Detect legacy per-sport flat shape and discard
+  if ("streak" in sportEntry || "wins" in sportEntry || "date" in sportEntry) return null;
+  return sportEntry[pool] || null;
+}
+function setPoolBucket(key, sport, pool, value) {
+  const s = loadStorage();
+  if (!s[key] || typeof s[key] !== "object" || Array.isArray(s[key])) s[key] = {};
+  const sportEntry = s[key][sport];
+  const legacy = sportEntry && typeof sportEntry === "object" &&
+    ("streak" in sportEntry || "wins" in sportEntry || "date" in sportEntry);
+  if (!sportEntry || typeof sportEntry !== "object" || legacy) s[key][sport] = {};
+  s[key][sport][pool] = value;
+  saveStorage(s);
+}
+
 // ── Streak display ─────────────────────────────────────────────────────────
 function renderStreaks() {
-  const s = loadStorage();
   if (currentMode === "daily") {
-    const streak = s.dailyStreak?.streak || 0;
-    const best = s.dailyStreak?.bestStreak || 0;
-    streakEl.innerHTML = `Daily streak: <strong>${streak}</strong><span class="streak-best"> Best: ${best}</span>`;
+    const ds = getPoolBucket("dailyStreak", currentSport, currentPool) || { streak: 0, bestStreak: 0 };
+    streakEl.innerHTML = `<span class="streak-label">Daily streak:</span><strong>${ds.streak || 0}</strong><span class="streak-best">Best: ${ds.bestStreak || 0}</span>`;
   } else {
-    const streak = s.infiniteStreak?.streak || 0;
-    const best = s.infiniteStreak?.bestStreak || 0;
-    streakEl.innerHTML = `Streak: <strong>${streak}</strong><span class="streak-best"> Best: ${best}</span>`;
+    const is_ = getPoolBucket("infiniteStreak", currentSport, currentPool) || { streak: 0, bestStreak: 0 };
+    streakEl.innerHTML = `<span class="streak-label">Streak:</span><strong>${is_.streak || 0}</strong><span class="streak-best">Best: ${is_.bestStreak || 0}</span>`;
   }
 }
 
@@ -213,9 +411,15 @@ function renderTable(player) {
     const row = document.createElement("tr");
     row.innerHTML = columns.map((c) => {
       if (c.key === "team") {
-        if (revealedIndices.has(i)) return `<td class="team-revealed">${fmtValue(s[c.key]) || "—"}</td>`;
-        if (lateRevealedIndices.has(i)) return `<td class="team-late">${fmtValue(s[c.key]) || "—"}</td>`;
+        const teamVal = fmtValue(s[c.key]) || "—";
+        const inner = teamCellContent(teamVal, currentSport);
+        if (revealedIndices.has(i)) return `<td class="team-revealed">${inner}</td>`;
+        if (lateRevealedIndices.has(i)) return `<td class="team-late">${inner}</td>`;
         return `<td class="team-hidden">???</td>`;
+      }
+      if (c.key === "season" && currentSport === "nhl") {
+        const str = String(s[c.key] ?? "");
+        return `<td>${str.length === 8 ? `${str.slice(0, 4)}-${str.slice(6, 8)}` : str}</td>`;
       }
       const isPct = c.label.endsWith("%");
       return `<td>${fmtValue(s[c.key], isPct)}</td>`;
@@ -262,6 +466,11 @@ function resetGameUI() {
   hideSuggestions();
   renderWrongGuesses();
   updateTriesDisplay();
+  newPlayerBtn.style.display = "none";
+}
+
+function showNewPlayerBtn() {
+  if (currentMode === "infinite") newPlayerBtn.style.display = "";
 }
 
 function startGame() {
@@ -276,8 +485,7 @@ function startGame() {
 
 function startDailyGame() {
   const today = todayUTC();
-  const s = loadStorage();
-  const saved = s.daily?.[currentSport];
+  const saved = getPoolBucket("daily", currentSport, currentPool);
 
   current = getDailyPlayer(currentSport);
   if (!current) return;
@@ -317,41 +525,41 @@ function startInfiniteGame() {
 }
 
 function saveDailyState(solved, failed) {
-  const s = loadStorage();
-  if (!s.daily) s.daily = {};
-  s.daily[currentSport] = {
+  setPoolBucket("daily", currentSport, currentPool, {
     date: todayUTC(),
     guesses: wrongGuesses,
     solved,
     failed,
     revealedIndices: [...revealedIndices],
     lateRevealedIndices: [...lateRevealedIndices],
-  };
-  saveStorage(s);
+  });
 }
 
 function updateDailyStreak(won) {
   if (!won) return;
   const today = todayUTC();
-  const s = loadStorage();
-  const ds = s.dailyStreak || { streak: 0, lastDate: null, bestStreak: 0 };
+  const ds = getPoolBucket("dailyStreak", currentSport, currentPool) || { streak: 0, lastDate: null, bestStreak: 0 };
   if (ds.lastDate === today) return; // already counted today
   const prev = new Date(Date.now() - 86400000);
   const yesterday = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
   ds.streak = ds.lastDate === yesterday ? ds.streak + 1 : 1;
   ds.lastDate = today;
   ds.bestStreak = Math.max(ds.bestStreak || 0, ds.streak);
-  s.dailyStreak = ds;
-  saveStorage(s);
+  setPoolBucket("dailyStreak", currentSport, currentPool, ds);
 }
 
 function updateInfiniteStreak(won) {
-  const s = loadStorage();
-  const is_ = s.infiniteStreak || { streak: 0, bestStreak: 0 };
+  const is_ = getPoolBucket("infiniteStreak", currentSport, currentPool) || { streak: 0, bestStreak: 0 };
   is_.streak = won ? is_.streak + 1 : 0;
   is_.bestStreak = Math.max(is_.bestStreak || 0, is_.streak);
-  s.infiniteStreak = is_;
-  saveStorage(s);
+  setPoolBucket("infiniteStreak", currentSport, currentPool, is_);
+}
+
+function recordResult(mode, won) {
+  const key = mode === "daily" ? "dailyTotals" : "infiniteTotals";
+  const t = getPoolBucket(key, currentSport, currentPool) || { wins: 0, losses: 0 };
+  if (won) t.wins += 1; else t.losses += 1;
+  setPoolBucket(key, currentSport, currentPool, t);
 }
 
 function submitGuess() {
@@ -375,8 +583,9 @@ function submitGuess() {
     renderTable(current);
     showResult("correct", `Correct! It was ${current.full_name}.`);
     updateTriesDisplay();
+    recordResult(currentMode, true);
     if (currentMode === "daily") { saveDailyState(true, false); updateDailyStreak(true); }
-    else { updateInfiniteStreak(true); }
+    else { updateInfiniteStreak(true); showNewPlayerBtn(); }
     renderStreaks();
     return;
   }
@@ -394,8 +603,9 @@ function submitGuess() {
     }
     renderTable(current);
     showResult("lost", `The answer was ${current.full_name}.`);
+    recordResult(currentMode, false);
     if (currentMode === "daily") { saveDailyState(false, true); }
-    else { updateInfiniteStreak(false); }
+    else { updateInfiniteStreak(false); showNewPlayerBtn(); }
   } else {
     showResult("wrong", `Wrong — ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`);
     if (currentMode === "daily") saveDailyState(false, false);
@@ -451,25 +661,58 @@ function updateActiveSuggestionHighlight(items) {
 function switchSport(sport) {
   currentSport = sport;
   document.querySelectorAll(".sport-tab").forEach((el) => el.classList.toggle("active", el.dataset.sport === sport));
+  teamFilter = "";
+  populateTeamDropdown();
   renderLogoBank();
   loadAndStart();
 }
 
-const infinitePoolTabs = document.getElementById("infinite-pool-tabs");
-
 function switchMode(mode) {
   currentMode = mode;
   document.querySelectorAll(".mode-tab").forEach((el) => el.classList.toggle("active", el.dataset.mode === mode));
-  newPlayerBtn.style.display = mode === "infinite" ? "" : "none";
-  infinitePoolTabs.style.display = mode === "infinite" ? "" : "none";
+  currentPool = "active";
+  document.querySelectorAll("[data-pool]").forEach((b) => b.classList.toggle("active", b.dataset.pool === "active"));
+  updateDecadeRowVisibility();
   loadAndStart();
+}
+
+function updateDecadeRowVisibility() {
+  const row = document.getElementById("decade-row");
+  const visible = currentMode === "infinite" && currentPool === "alltime";
+  row.style.display = visible ? "" : "none";
+  if (!visible) {
+    decadeCutoff = 0;
+    teamFilter = "";
+    const dsel = document.getElementById("decade-filter");
+    if (dsel) dsel.value = "0";
+    const tsel = document.getElementById("team-filter");
+    if (tsel) tsel.value = "";
+  }
+}
+
+function populateTeamDropdown() {
+  const sel = document.getElementById("team-filter");
+  if (!sel) return;
+  const teams = [];
+  for (const divisions of (TEAM_LOGOS[currentSport] || [])) {
+    for (const div of divisions) {
+      for (const [abbr, slug, name] of div) teams.push({ abbr, name });
+    }
+  }
+  teams.sort((a, b) => a.name.localeCompare(b.name));
+  sel.innerHTML = `<option value="">All teams</option>` +
+    teams.map((t) => `<option value="${t.abbr}">${t.name}</option>`).join("");
+  sel.value = teamFilter || "";
 }
 
 function loadAndStart() {
   if (datasets[currentSport]) {
     startGame();
   } else {
-    fetch(SPORT_FILES[currentSport]).then((r) => r.json()).then((data) => {
+    // Cache-bust: reload the JSON whenever the server has a newer copy.
+    fetch(SPORT_FILES[currentSport], { cache: "no-cache" }).then((r) => r.json()).then((data) => {
+      preprocess(currentSport, data);
+      computeEligibility(currentSport, data);
       datasets[currentSport] = data;
       startGame();
     });
@@ -501,12 +744,21 @@ document.querySelectorAll(".sport-tab").forEach((el) => el.addEventListener("cli
 document.querySelectorAll(".mode-tab[data-mode]").forEach((el) => el.addEventListener("click", () => switchMode(el.dataset.mode)));
 document.querySelectorAll("[data-pool]").forEach((el) => {
   el.addEventListener("click", () => {
-    infinitePool = el.dataset.pool;
-    document.querySelectorAll("[data-pool]").forEach(b => b.classList.toggle("active", b.dataset.pool === infinitePool));
-    resetGameUI();
-    startInfiniteGame();
-    renderStreaks();
+    currentPool = el.dataset.pool;
+    document.querySelectorAll("[data-pool]").forEach(b => b.classList.toggle("active", b.dataset.pool === currentPool));
+    updateDecadeRowVisibility();
+    startGame();
   });
+});
+
+document.getElementById("decade-filter").addEventListener("change", (e) => {
+  decadeCutoff = parseInt(e.target.value) || 0;
+  if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); }
+});
+
+document.getElementById("team-filter").addEventListener("change", (e) => {
+  teamFilter = e.target.value || "";
+  if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); }
 });
 
 // ── Modals ─────────────────────────────────────────────────────────────────
@@ -514,6 +766,46 @@ function openModal(id) { document.getElementById(id).classList.add("open"); }
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 
 document.getElementById("info-btn").addEventListener("click", () => openModal("info-modal"));
+document.getElementById("info-feedback-link").addEventListener("click", () => {
+  closeModal("info-modal");
+  document.getElementById("feedback-sport").value = currentSport.toUpperCase();
+  openModal("feedback-modal");
+});
+let statsSport = "nba";
+let statsPool = "active";
+document.getElementById("stats-btn").addEventListener("click", () => { statsSport = currentSport; statsPool = currentPool; renderStatsModal(); openModal("stats-modal"); });
+document.querySelectorAll("[data-stats-sport]").forEach((el) => {
+  el.addEventListener("click", () => { statsSport = el.dataset.statsSport; renderStatsModal(); });
+});
+document.querySelectorAll("[data-stats-pool]").forEach((el) => {
+  el.addEventListener("click", () => { statsPool = el.dataset.statsPool; renderStatsModal(); });
+});
+
+function renderStatsModal() {
+  document.querySelectorAll("[data-stats-sport]").forEach((el) => el.classList.toggle("active", el.dataset.statsSport === statsSport));
+  document.querySelectorAll("[data-stats-pool]").forEach((el) => el.classList.toggle("active", el.dataset.statsPool === statsPool));
+  const daily = getPoolBucket("dailyTotals", statsSport, statsPool) || { wins: 0, losses: 0 };
+  const dStreak = getPoolBucket("dailyStreak", statsSport, statsPool) || { streak: 0, bestStreak: 0 };
+  const inf = getPoolBucket("infiniteTotals", statsSport, statsPool) || { wins: 0, losses: 0 };
+  const iStreak = getPoolBucket("infiniteStreak", statsSport, statsPool) || { streak: 0, bestStreak: 0 };
+  const rate = (w, l) => (w + l) ? Math.round((w / (w + l)) * 100) + "%" : "—";
+
+  const cell = (val, label) => `<div class="stat-cell"><span class="stat-value">${val}</span><span class="stat-label">${label}</span></div>`;
+
+  document.getElementById("stats-daily").innerHTML =
+    cell(daily.wins + daily.losses, "Played") +
+    cell(daily.wins, "Correct") +
+    cell(daily.losses, "Wrong") +
+    cell(rate(daily.wins, daily.losses), "Win %") +
+    cell(dStreak.bestStreak || 0, "Best Streak");
+
+  document.getElementById("stats-infinite").innerHTML =
+    cell(inf.wins + inf.losses, "Played") +
+    cell(inf.wins, "Correct") +
+    cell(inf.losses, "Wrong") +
+    cell(rate(inf.wins, inf.losses), "Win %") +
+    cell(iStreak.bestStreak || 0, "Best Streak");
+}
 document.getElementById("feedback-btn").addEventListener("click", () => {
   document.getElementById("feedback-sport").value = currentSport.toUpperCase();
   openModal("feedback-modal");
@@ -536,4 +828,5 @@ document.getElementById("feedback-form").addEventListener("submit", async (e) =>
 
 // ── Init ───────────────────────────────────────────────────────────────────
 renderLogoBank();
+populateTeamDropdown();
 loadAndStart();

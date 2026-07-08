@@ -9,6 +9,15 @@
 <body>
 <div class="container">
   <div class="header">
+    <div class="header-icons header-icons-left">
+      <button class="icon-btn" id="stats-btn" title="Statistics">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <rect x="2" y="11" width="3" height="6"/>
+          <rect x="8.5" y="6" width="3" height="11"/>
+          <rect x="15" y="2" width="3" height="15"/>
+        </svg>
+      </button>
+    </div>
     <h1>Athletele</h1>
     <div class="header-icons">
       <button class="icon-btn" id="info-btn" title="How to play">?</button>
@@ -18,8 +27,8 @@
 
   <div class="sport-tabs">
     <button class="sport-tab active" data-sport="nba">NBA</button>
-    <button class="sport-tab" data-sport="mlb">MLB</button>
     <button class="sport-tab" data-sport="nfl">NFL</button>
+    <button class="sport-tab" data-sport="mlb">MLB</button>
     <button class="sport-tab" data-sport="nhl">NHL</button>
   </div>
 
@@ -28,12 +37,29 @@
     <button class="mode-tab" data-mode="infinite">Infinite</button>
   </div>
 
-  <div class="mode-tabs infinite-pool-tabs" id="infinite-pool-tabs" style="display:none">
+  <div class="mode-tabs pool-tabs" id="pool-tabs">
     <button class="mode-tab active" data-pool="active">Active Players</button>
     <button class="mode-tab" data-pool="alltime">All-Time</button>
   </div>
 
-  <div class="streak-display" id="streak-display"></div>
+  <div class="decade-row" id="decade-row" style="display:none">
+    <label for="decade-filter">Era:</label>
+    <select id="decade-filter">
+      <option value="0">All eras</option>
+      <option value="1970">Since 1970s</option>
+      <option value="1980">Since 1980s</option>
+      <option value="1990">Since 1990s</option>
+      <option value="2000">Since 2000s</option>
+      <option value="2010">Since 2010s</option>
+      <option value="2020">Since 2020s</option>
+    </select>
+    <label for="team-filter">Team:</label>
+    <select id="team-filter">
+      <option value="">All teams</option>
+    </select>
+  </div>
+
+  <div class="streak-display-wrap"><div class="streak-display" id="streak-display"></div></div>
   <p class="hint">Each wrong guess reveals a team</p>
 
   <div class="guess-area">
@@ -56,13 +82,13 @@
     </table>
   </div>
 
-  <details class="logo-bank-section" id="logo-bank-section">
+  <details class="logo-bank-section" id="logo-bank-section" open>
     <summary>Show team logos</summary>
     <div class="logo-bank" id="logo-bank"></div>
   </details>
 
   <div class="report-area">
-    <button id="feedback-btn">Report an Issue</button>
+    <button id="feedback-btn">Report an Issue / Make a Suggestion</button>
   </div>
 </div>
 
@@ -78,7 +104,48 @@
       <li>In <strong>Daily</strong> mode, everyone gets the same player. Come back tomorrow for a new one.</li>
       <li>In <strong>Infinite</strong> mode, keep guessing and build your streak.</li>
     </ul>
-    <p>Stats sourced from official league APIs. Some historical data may be incomplete.</p>
+    <h3 class="info-subhead">Who's eligible?</h3>
+    <p><strong>Active pool</strong> (Daily → Active or Infinite → Active):</p>
+    <ul>
+      <li><strong>NBA</strong> — at least one season averaging <strong>8+ PPG</strong>.</li>
+      <li><strong>NFL</strong> — at least one season with <strong>400+ passing, rushing, or receiving yards</strong>.</li>
+      <li><strong>MLB</strong> — hitters need at least one season with <strong>120+ games</strong>; pitchers need <strong>20+ games</strong>.</li>
+      <li><strong>NHL</strong> — skaters need at least one season with <strong>20+ points</strong>; goalies need <strong>15+ games</strong>.</li>
+    </ul>
+    <p><strong>All-Time pool</strong> (retired players only):</p>
+    <ul>
+      <li><strong>NBA</strong> — <strong>3+ seasons averaging 10+ PPG</strong>.</li>
+      <li><strong>NFL</strong> — <strong>4,000+ career passing yards</strong>, or <strong>1,500+ career rushing</strong> or <strong>receiving yards</strong>.</li>
+      <li><strong>MLB</strong> — hitters need <strong>500+ career games</strong>; pitchers need <strong>200+ career games or 500+ career innings</strong>.</li>
+      <li><strong>NHL</strong> — skaters need <strong>300+ career games or 200+ career points</strong>; goalies need <strong>100+ career games or 40+ career wins</strong>.</li>
+    </ul>
+    <p><button type="button" class="link-btn" id="info-feedback-link">Report an issue / Make a suggestion</button></p>
+  </div>
+</div>
+
+<!-- Stats modal -->
+<div class="modal-overlay" id="stats-modal">
+  <div class="modal">
+    <button class="modal-close" data-close="stats-modal">×</button>
+    <h2>Statistics</h2>
+    <div class="stats-sport-tabs" id="stats-sport-tabs">
+      <button class="stats-sport-tab" data-stats-sport="nba">NBA</button>
+      <button class="stats-sport-tab" data-stats-sport="mlb">MLB</button>
+      <button class="stats-sport-tab" data-stats-sport="nfl">NFL</button>
+      <button class="stats-sport-tab" data-stats-sport="nhl">NHL</button>
+    </div>
+    <div class="stats-sport-tabs" id="stats-pool-tabs">
+      <button class="stats-sport-tab" data-stats-pool="active">Active</button>
+      <button class="stats-sport-tab" data-stats-pool="alltime">All-Time</button>
+    </div>
+    <div class="stats-section">
+      <h3>Daily</h3>
+      <div class="stats-grid" id="stats-daily"></div>
+    </div>
+    <div class="stats-section">
+      <h3>Infinite</h3>
+      <div class="stats-grid" id="stats-infinite"></div>
+    </div>
   </div>
 </div>
 
@@ -86,7 +153,7 @@
 <div class="modal-overlay" id="feedback-modal">
   <div class="modal">
     <button class="modal-close" data-close="feedback-modal">×</button>
-    <h2>Report an Issue</h2>
+    <h2>Report an Issue / Make a Suggestion</h2>
     <form class="feedback-form" id="feedback-form" action="https://formspree.io/f/maqgzjzy" method="POST">
       <label>Issue type
         <select name="type">
