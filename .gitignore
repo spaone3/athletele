@@ -12,5 +12,17 @@ __pycache__/
 # Claude settings
 .claude/
 
-# Data files that are too large (optional - remove if you want data in repo)
-# web/data/mlb.json
+# Dev-only source assets (production copies live in web/)
+Athletele sports logo design/
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+
+# Node (in case added later)
+node_modules/

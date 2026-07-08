@@ -24,6 +24,8 @@ h1 {
   display: inline-block;
 }
 
+.brand-le { color: #2b2b2b; }
+
 .header-icons {
   position: absolute;
   right: 0;

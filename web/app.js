@@ -283,11 +283,6 @@ function seasonStartYear(s) {
   return parseInt(String(s.season ?? "").slice(0, 4)) || 0;
 }
 
-function passesDecadeFilter(p) {
-  if (!decadeCutoff || currentMode !== "infinite" || currentPool !== "alltime") return true;
-  return p.seasons.some((s) => seasonStartYear(s) >= decadeCutoff);
-}
-
 function getTeamFamily(sport, abbr) {
   // Returns the set of abbrs that map to the same modern franchise (via TEAM_LOGOS + aliases).
   if (!abbr) return null;
@@ -301,11 +296,19 @@ function getTeamFamily(sport, abbr) {
   return family;
 }
 
-function passesTeamFilter(p) {
-  if (!teamFilter || currentMode !== "infinite" || currentPool !== "alltime") return true;
-  const family = getTeamFamily(currentSport, teamFilter);
-  if (!family) return true;
-  return p.seasons.some((s) => family.has(s.team));
+// Filters must be satisfied by the SAME season: a Celtics-in-2010s pick means a
+// Celtics season that's ALSO 2010+, not "any Celtics season" AND "any 2010+ season".
+function passesEraTeamFilter(p) {
+  const active = currentMode === "infinite" && currentPool === "alltime";
+  const applyDecade = active && decadeCutoff;
+  const applyTeam = active && teamFilter;
+  if (!applyDecade && !applyTeam) return true;
+  const family = applyTeam ? getTeamFamily(currentSport, teamFilter) : null;
+  return p.seasons.some((s) => {
+    if (applyDecade && seasonStartYear(s) < decadeCutoff) return false;
+    if (applyTeam && !(family && family.has(s.team))) return false;
+    return true;
+  });
 }
 
 // ── Player pools ───────────────────────────────────────────────────────────
@@ -316,7 +319,7 @@ function getPool(sport) {
     const baseOk = wantActive
       ? p.is_active && p._activeEligible
       : !p.is_active && p._alltimeEligible;
-    return baseOk && passesDecadeFilter(p) && passesTeamFilter(p);
+    return baseOk && passesEraTeamFilter(p);
   });
 }
 
