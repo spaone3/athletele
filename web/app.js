@@ -180,6 +180,50 @@ let revealedIndices = new Set();   // revealed during gameplay
 let lateRevealedIndices = new Set(); // revealed at game-over
 let revealOrder = [];
 
+// ── Sound ────────────────────────────────────────────────────────────────────
+// Synthesized via Web Audio API — no audio assets to load. The AudioContext is
+// created lazily on first playback (a guess is a user gesture, so it's allowed).
+let audioCtx = null;
+function getAudioCtx() {
+  if (audioCtx === null) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = AC ? new AC() : false;
+  }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx || null;
+}
+
+// Play one note. type: waveform; when: seconds from now; dur: length; peak: gain.
+function playNote(freq, when, dur, type = "triangle", peak = 0.18) {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  const t0 = ctx.currentTime + when;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  // Quick attack, smooth exponential release — avoids clicks.
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.02);
+}
+
+// Rising major arpeggio (C5–E5–G5–C6) — bright and celebratory.
+function playWinSound() {
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+    playNote(f, i * 0.09, 0.28, "triangle", 0.2)
+  );
+}
+
+// Falling two-note "womp" — soft, not harsh.
+function playLoseSound() {
+  playNote(311.13, 0, 0.32, "sawtooth", 0.12);   // Eb4
+  playNote(233.08, 0.16, 0.42, "sawtooth", 0.12); // Bb3
+}
+
 // ── Persistence ────────────────────────────────────────────────────────────
 function loadStorage() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
@@ -275,7 +319,12 @@ function computeEligibility(sport, data) {
   const t = ELIGIBILITY.alltime[sport];
   for (const p of data.players) {
     p._activeEligible = a ? a(p) : true;
-    p._alltimeEligible = t ? t(p) : true;
+    const careerOk = t ? t(p) : true;
+    // All-Time is a superset of Active: any currently-rostered player who
+    // qualifies for the Active pool is always guessable in All-Time too
+    // (e.g. Payton Pritchard, who has a strong recent season but not yet a
+    // full career resume). Retired players still need the career threshold.
+    p._alltimeEligible = careerOk || (p.is_active && p._activeEligible);
   }
 }
 
@@ -615,6 +664,7 @@ function submitGuess() {
       if (!revealedIndices.has(i)) lateRevealedIndices.add(i);
     }
     renderTable(current);
+    playWinSound();
     showResult("correct", `Correct! It was ${current.full_name}.`);
     updateTriesDisplay();
     recordResult(currentMode, true);
@@ -636,6 +686,7 @@ function submitGuess() {
       if (!revealedIndices.has(i)) lateRevealedIndices.add(i);
     }
     renderTable(current);
+    playLoseSound();
     showResult("lost", `The answer was ${current.full_name}.`);
     recordResult(currentMode, false);
     if (currentMode === "daily") { saveDailyState(false, true); }
