@@ -1,0 +1,16 @@
+# Databases
+*.db
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# CSV exports (generated files)
+*.csv
+
+# Claude settings
+.claude/
+
+# Data files that are too large (optional - remove if you want data in repo)
+# web/data/mlb.json
