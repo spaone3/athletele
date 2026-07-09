@@ -387,6 +387,8 @@ tbody tr:nth-child(even) { background: #fafafa; }
 .team-late { color: #888; }
 
 .team-cell { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.team-cell-multi { gap: 3px; }
+.team-cell-multi .team-cell-logo { width: 22px; height: 22px; }
 .team-cell-logo { width: 26px; height: 26px; object-fit: contain; vertical-align: middle; display: block; }
 .team-cell-abbr { font-weight: 600; }
 

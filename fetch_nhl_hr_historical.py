@@ -215,27 +215,38 @@ def collect_goalies():
     return players
 
 
+_AGG_TEAM = re.compile(r"^(TOT|\d+TM)$")
+
+
 def collapse_seasons(seasons_by_year, keys):
-    """Multi-row seasons: prefer TOT row (team=='TOT'), else label with 'NTM'."""
+    """Multi-team seasons collapse to one row per year with:
+    - team: string for single-team, list of team codes for multi-team
+    - team_stats: list of per-team rows (only when multi-team)
+    Aggregate stats come from HR's aggregate row (team = 'TOT' or 'NTM'),
+    else summed from the per-team rows.
+    """
     out = []
     for end_year in sorted(seasons_by_year.keys()):
         rows = seasons_by_year[end_year]
         if len(rows) == 1:
             out.append(rows[0])
             continue
-        tot = next((r for r in rows if r["team"] == "TOT"), None)
-        if tot:
-            out.append(tot)
+        team_rows = [r for r in rows if r.get("team") and not _AGG_TEAM.match(r["team"])]
+        agg = next((r for r in rows if r.get("team") and _AGG_TEAM.match(r["team"])), None)
+        if agg:
+            merged = dict(agg)
         else:
-            team_rows = [r for r in rows if r["team"] and r["team"] != "TOT"]
             merged = dict(rows[0])
-            merged["team"] = f"{len(team_rows)}TM" if len(team_rows) >= 2 else (team_rows[0]["team"] if team_rows else "")
-            # sum numeric fields
             for k in keys:
                 if k in ("season", "team", "sv_pct", "gaa"):
                     continue
                 merged[k] = sum((r.get(k) or 0) for r in team_rows)
-            out.append(merged)
+        if len(team_rows) >= 2:
+            merged["team"] = [r["team"] for r in team_rows]
+            merged["team_stats"] = team_rows
+        elif team_rows:
+            merged["team"] = team_rows[0]["team"]
+        out.append(merged)
     return out
 
 

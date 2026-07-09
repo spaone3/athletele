@@ -222,13 +222,23 @@ def merge_into_json(players):
             continue
         candidates = by_name.get(norm(info["name"]), [])
         target = None
+        pfr_max_year = max(info["seasons"].keys())
         for c in candidates:
+            existing_years = [int(str(s.get("season", 0))) for s in c.get("seasons", [])]
+            if not existing_years:
+                continue
+            existing_min = min(existing_years)
+            # Only merge if year ranges are contiguous — a 5+ year gap almost
+            # always means two different players sharing a name (father/son,
+            # coincidence). Threshold: PFR's last year + 3 must reach existing's first.
+            if pfr_max_year + 3 < existing_min:
+                continue
             positions = {s.get("position") for s in c.get("seasons", [])}
             if info["pos"] in positions:
                 target = c
                 break
-        if target is None and candidates:
-            target = candidates[0]  # same-name single-position; still merge
+            if target is None:
+                target = c  # fall back to same-name-any-position but only when contiguous
 
         if target is None:
             new_seasons = sorted(info["seasons"].values(), key=lambda s: s["season"])

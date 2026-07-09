@@ -70,7 +70,7 @@ const TEAM_SLUG_ALIAS = {
   nfl: { LA: "lar" },
   nhl: {
     // HR uses these current-team abbrs that differ from TEAM_LOGOS keys
-    TBL: "tb", LAK: "la", SJS: "sj", NJD: "nj", VGK: "vgs",
+    TBL: "tb", LAK: "la", SJS: "sj", NJD: "nj", VGK: "vgs", VEG: "vgs",
     // Franchise-continuity for relocated teams
     WPG: "wpg", ATL: "wpg", // Atlanta Thrashers → Winnipeg Jets
     ARI: "utah", PHX: "utah", // Coyotes → Utah Mammoth
@@ -103,13 +103,22 @@ function getTeamSlugMap(sport) {
   return map;
 }
 
-function teamCellContent(teamVal, sport) {
+function _singleTeamCell(teamVal, sport) {
   const slug = getTeamSlugMap(sport)[teamVal];
   if (!slug) return teamVal;
   return `<span class="team-cell">
     <img class="team-cell-logo" src="https://a.espncdn.com/i/teamlogos/${sport}/500/${slug}.png" alt="${teamVal}" title="${teamVal}" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
     <span class="team-cell-abbr" style="display:none">${teamVal}</span>
   </span>`;
+}
+
+function teamCellContent(teamVal, sport) {
+  if (Array.isArray(teamVal)) {
+    return `<span class="team-cell team-cell-multi">` +
+      teamVal.map((t) => _singleTeamCell(t, sport)).join("") +
+      `</span>`;
+  }
+  return _singleTeamCell(teamVal, sport);
 }
 
 function renderLogoBank() {
@@ -330,8 +339,9 @@ function computeEligibility(sport, data) {
   }
 }
 
-// Collapse per-team split rows within a season into a single "NTM" row.
-// The source data has an aggregate row (empty team) followed by team rows.
+// Collapse per-team split rows within a season into a single row that carries
+// aggregate stats + the list of teams (for logo rendering) + per-team splits
+// (kept in `team_stats` in case we want to render one-row-per-team later).
 function collapseMlbSeasons(player) {
   const groups = {};
   const order = [];
@@ -345,8 +355,11 @@ function collapseMlbSeasons(player) {
     if (rows.length === 1) { out.push(rows[0]); continue; }
     const agg = rows.find((r) => !r.team) || rows[0];
     const teamRows = rows.filter((r) => r.team);
-    const label = teamRows.length >= 2 ? `${teamRows.length}TM` : (agg.team || (teamRows[0] && teamRows[0].team) || "");
-    out.push({ ...agg, team: label });
+    if (teamRows.length >= 2) {
+      out.push({ ...agg, team: teamRows.map((r) => r.team), team_stats: teamRows });
+    } else {
+      out.push({ ...agg, team: (agg.team || (teamRows[0] && teamRows[0].team) || "") });
+    }
   }
   player.seasons = out;
 }
@@ -388,7 +401,10 @@ function passesEraTeamFilter(p) {
   const family = applyTeam ? getTeamFamily(currentSport, teamFilter) : null;
   return p.seasons.some((s) => {
     if (applyDecade && seasonStartYear(s) < decadeCutoff) return false;
-    if (applyTeam && !(family && family.has(s.team))) return false;
+    if (applyTeam) {
+      const teams = Array.isArray(s.team) ? s.team : [s.team];
+      if (!teams.some((t) => family && family.has(t))) return false;
+    }
     return true;
   });
 }
@@ -496,7 +512,8 @@ function renderTable(player) {
     const row = document.createElement("tr");
     row.innerHTML = columns.map((c) => {
       if (c.key === "team") {
-        const teamVal = fmtValue(s[c.key]) || "—";
+        const raw = s[c.key];
+        const teamVal = Array.isArray(raw) ? raw : (fmtValue(raw) || "—");
         const inner = teamCellContent(teamVal, currentSport);
         if (revealedIndices.has(i)) return `<td class="team-revealed">${inner}</td>`;
         if (lateRevealedIndices.has(i)) return `<td class="team-late">${inner}</td>`;
@@ -707,10 +724,15 @@ function getSuggestions(query) {
   const qWords = normalize(query).split(" ").filter(Boolean);
   if (!qWords.length) return [];
   const pool = getPool(currentSport);
+  const seen = new Set();
   const matches = [];
   for (const p of pool) {
     const tokens = normalize(p.full_name).split(" ");
-    if (qWords.every((qw) => tokens.some((t) => t.startsWith(qw)))) matches.push(p);
+    if (!qWords.every((qw) => tokens.some((t) => t.startsWith(qw)))) continue;
+    const key = normalize(p.full_name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    matches.push(p);
   }
   matches.sort((a, b) => a.full_name.localeCompare(b.full_name));
   return matches.slice(0, 8);
