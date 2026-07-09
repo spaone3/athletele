@@ -681,6 +681,10 @@ function startDailyGame() {
       showResult("lost", `The answer was ${current.full_name}.`);
       input.disabled = true;
     }
+    // If this daily finished but was never counted (e.g. finished before the
+    // backend existed, or the record POST failed), record it now. Guarded by
+    // hasReportedToday() so it fires at most once per browser per day.
+    if (gameOver && !hasReportedToday()) recordCommunityResult(!!saved.solved);
   } else {
     saveDailyState(false, false);
   }

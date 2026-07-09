@@ -1,7 +1,7 @@
 // POST /api/record  { sport, pool, won }
 // Records one finished daily play (and a solve, if won) into today's counters.
 // The client gates this to once per browser per day per puzzle.
-const { redis, baseKey, parseTarget, todayUTC } = require("../lib/redis");
+const { getRedis, baseKey, parseTarget, todayUTC } = require("../lib/redis");
 
 // Keep counters ~120 days, then let them expire so Redis stays tidy.
 const TTL_SECONDS = 60 * 60 * 24 * 120;
@@ -25,6 +25,7 @@ module.exports = async (req, res) => {
 
   const base = baseKey(target.sport, target.pool);
   try {
+    const redis = await getRedis();
     const played = await redis.incr(`${base}:played`);
     await redis.expire(`${base}:played`, TTL_SECONDS);
 
