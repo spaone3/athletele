@@ -471,6 +471,76 @@ function setPoolBucket(key, sport, pool, value) {
   saveStorage(s);
 }
 
+// ── Community daily stats ──────────────────────────────────────────────────
+// Shared "X played today · Y solved" counters, backed by the /api endpoints
+// (Upstash Redis). Recorded once per browser per day per daily puzzle; the
+// game locks after finishing, so a completion fires the record exactly once.
+const communityEl = document.getElementById("community-stats");
+
+function communityKey() {
+  return `${currentSport}:${currentPool}`;
+}
+
+function hasReportedToday() {
+  const s = loadStorage();
+  return s.dailyReported && s.dailyReported[communityKey()] === todayUTC();
+}
+
+function markReportedToday() {
+  const s = loadStorage();
+  if (!s.dailyReported || typeof s.dailyReported !== "object") s.dailyReported = {};
+  s.dailyReported[communityKey()] = todayUTC();
+  saveStorage(s);
+}
+
+function renderCommunity(stats) {
+  if (!communityEl) return;
+  if (currentMode !== "daily" || !stats || !stats.played) {
+    communityEl.style.display = "none";
+    communityEl.innerHTML = "";
+    return;
+  }
+  const pct = stats.played ? Math.round((stats.correct / stats.played) * 100) : 0;
+  communityEl.style.display = "";
+  communityEl.innerHTML =
+    `<strong>${stats.played.toLocaleString()}</strong> played today` +
+    ` · <strong>${stats.correct.toLocaleString()}</strong> solved` +
+    ` <span class="community-pct">(${pct}%)</span>`;
+}
+
+async function fetchCommunityStats() {
+  if (currentMode !== "daily") { renderCommunity(null); return; }
+  const sport = currentSport, pool = currentPool;
+  try {
+    const r = await fetch(`/api/stats?sport=${sport}&pool=${pool}`);
+    if (!r.ok) return;
+    const data = await r.json();
+    // Ignore late responses if the user has since switched context.
+    if (currentMode === "daily" && currentSport === sport && currentPool === pool) {
+      renderCommunity(data);
+    }
+  } catch (_) { /* offline / local dev without functions — stay hidden */ }
+}
+
+async function recordCommunityResult(won) {
+  if (currentMode !== "daily") return;
+  if (hasReportedToday()) { fetchCommunityStats(); return; }
+  const sport = currentSport, pool = currentPool;
+  try {
+    const r = await fetch("/api/record", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sport, pool, won }),
+    });
+    if (!r.ok) return;
+    const data = await r.json();
+    markReportedToday();
+    if (currentMode === "daily" && currentSport === sport && currentPool === pool) {
+      renderCommunity(data);
+    }
+  } catch (_) { /* network error — will try to record next completion */ }
+}
+
 // ── Streak display ─────────────────────────────────────────────────────────
 function renderStreaks() {
   if (currentMode === "daily") {
@@ -583,6 +653,8 @@ function startGame() {
     startInfiniteGame();
   }
   renderStreaks();
+  renderCommunity(null); // hide immediately so stale counts never linger
+  if (currentMode === "daily") fetchCommunityStats();
 }
 
 function startDailyGame() {
@@ -687,7 +759,7 @@ function submitGuess() {
     showResult("correct", `Correct! It was ${current.full_name}.`);
     updateTriesDisplay();
     recordResult(currentMode, true);
-    if (currentMode === "daily") { saveDailyState(true, false); updateDailyStreak(true); }
+    if (currentMode === "daily") { saveDailyState(true, false); updateDailyStreak(true); recordCommunityResult(true); }
     else { updateInfiniteStreak(true); showNewPlayerBtn(); }
     renderStreaks();
     return;
@@ -708,7 +780,7 @@ function submitGuess() {
     playLoseSound();
     showResult("lost", `The answer was ${current.full_name}.`);
     recordResult(currentMode, false);
-    if (currentMode === "daily") { saveDailyState(false, true); }
+    if (currentMode === "daily") { saveDailyState(false, true); recordCommunityResult(false); }
     else { updateInfiniteStreak(false); showNewPlayerBtn(); }
   } else {
     showResult("wrong", `Wrong — ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`);

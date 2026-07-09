@@ -197,11 +197,28 @@ h1 {
   font-weight: 500;
 }
 
+.community-stats {
+  text-align: center;
+  font-size: 13px;
+  color: #666;
+  margin: -8px 0 8px;
+  letter-spacing: 0.01em;
+}
+
+.community-stats strong {
+  color: #8a1c1c;
+  font-weight: 700;
+}
+
+.community-pct {
+  color: #999;
+}
+
 .hint {
   text-align: center;
   font-size: 12px;
   color: #aaa;
-  margin: -8px 0 14px;
+  margin: -2px 0 14px;
   letter-spacing: 0.02em;
 }
 

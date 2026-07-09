@@ -1,0 +1,9 @@
+{
+  "name": "athletele",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Athletele daily sports guessing game — serverless community counters",
+  "dependencies": {
+    "@upstash/redis": "^1.34.0"
+  }
+}
