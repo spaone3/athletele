@@ -245,9 +245,25 @@ function saveStorage(data) {
 }
 
 // ── Date / Seeded RNG ──────────────────────────────────────────────────────
-function todayUTC() {
-  const d = new Date();
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+// The daily rolls over at midnight US Eastern time. Intl handles EST/EDT (DST)
+// automatically. The server (lib/redis.js) uses the same America/New_York date
+// so the community counter keys line up with the client.
+function todayET() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (t) => parts.find((p) => p.type === t).value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+// The calendar day before an ET date string ("YYYY-MM-DD"). Pure date math via
+// UTC so DST never shifts the result.
+function yesterdayET(todayStr) {
+  const [y, m, d] = todayStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - 1);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
 }
 
 function dateSeed(dateStr, extra = 0) {
@@ -427,14 +443,14 @@ function getDailyPlayer(sport) {
     ? (!p.is_active && p._alltimeEligible)
     : (p.is_active && p._activeEligible));
   if (!pool.length) return null;
-  const seed = dateSeed(todayUTC(), SPORTS.indexOf(sport) + (isAlltime ? 1000 : 0));
+  const seed = dateSeed(todayET(), SPORTS.indexOf(sport) + (isAlltime ? 1000 : 0));
   return pool[seed % pool.length];
 }
 
 function getDailyRevealOrder(player, sport) {
   const n = player.seasons.length;
   const isAlltime = currentPool === "alltime";
-  const seed = dateSeed(todayUTC(), SPORTS.indexOf(sport) + 100 + (isAlltime ? 1000 : 0));
+  const seed = dateSeed(todayET(), SPORTS.indexOf(sport) + 100 + (isAlltime ? 1000 : 0));
   return seededShuffle([...Array(n).keys()], seed);
 }
 
@@ -483,13 +499,13 @@ function communityKey() {
 
 function hasReportedToday() {
   const s = loadStorage();
-  return s.dailyReported && s.dailyReported[communityKey()] === todayUTC();
+  return s.dailyReported && s.dailyReported[communityKey()] === todayET();
 }
 
 function markReportedToday() {
   const s = loadStorage();
   if (!s.dailyReported || typeof s.dailyReported !== "object") s.dailyReported = {};
-  s.dailyReported[communityKey()] = todayUTC();
+  s.dailyReported[communityKey()] = todayET();
   saveStorage(s);
 }
 
@@ -658,7 +674,7 @@ function startGame() {
 }
 
 function startDailyGame() {
-  const today = todayUTC();
+  const today = todayET();
   const saved = getPoolBucket("daily", currentSport, currentPool);
 
   current = getDailyPlayer(currentSport);
@@ -704,7 +720,7 @@ function startInfiniteGame() {
 
 function saveDailyState(solved, failed) {
   setPoolBucket("daily", currentSport, currentPool, {
-    date: todayUTC(),
+    date: todayET(),
     guesses: wrongGuesses,
     solved,
     failed,
@@ -715,11 +731,10 @@ function saveDailyState(solved, failed) {
 
 function updateDailyStreak(won) {
   if (!won) return;
-  const today = todayUTC();
+  const today = todayET();
   const ds = getPoolBucket("dailyStreak", currentSport, currentPool) || { streak: 0, lastDate: null, bestStreak: 0 };
   if (ds.lastDate === today) return; // already counted today
-  const prev = new Date(Date.now() - 86400000);
-  const yesterday = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
+  const yesterday = yesterdayET(today);
   ds.streak = ds.lastDate === yesterday ? ds.streak + 1 : 1;
   ds.lastDate = today;
   ds.bestStreak = Math.max(ds.bestStreak || 0, ds.streak);
