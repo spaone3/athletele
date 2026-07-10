@@ -1,6 +1,9 @@
 const SPORT_FILES = { nba: "data/nba.json", mlb: "data/mlb.json", nfl: "data/nfl.json", nhl: "data/nhl.json" };
 const SPORTS = ["nba", "mlb", "nfl", "nhl"];
 const STORAGE_KEY = "athletele_v1";
+// Bump to re-roll the daily player for every day (past today and forward)
+// without touching the midnight-ET reset. Used as a salt in the daily seed.
+const DAILY_SEED_VERSION = 2;
 
 // ── Team logo banks (grouped by conference → division; each conference = 1 row) ──
 // [abbr shown, ESPN CDN slug, full name]
@@ -443,14 +446,14 @@ function getDailyPlayer(sport) {
     ? (!p.is_active && p._alltimeEligible)
     : (p.is_active && p._activeEligible));
   if (!pool.length) return null;
-  const seed = dateSeed(todayET(), SPORTS.indexOf(sport) + (isAlltime ? 1000 : 0));
+  const seed = dateSeed(todayET(), SPORTS.indexOf(sport) + (isAlltime ? 1000 : 0) + DAILY_SEED_VERSION * 10000);
   return pool[seed % pool.length];
 }
 
 function getDailyRevealOrder(player, sport) {
   const n = player.seasons.length;
   const isAlltime = currentPool === "alltime";
-  const seed = dateSeed(todayET(), SPORTS.indexOf(sport) + 100 + (isAlltime ? 1000 : 0));
+  const seed = dateSeed(todayET(), SPORTS.indexOf(sport) + 100 + (isAlltime ? 1000 : 0) + DAILY_SEED_VERSION * 10000);
   return seededShuffle([...Array(n).keys()], seed);
 }
 
@@ -682,7 +685,7 @@ function startDailyGame() {
 
   revealOrder = getDailyRevealOrder(current, currentSport);
 
-  if (saved && saved.date === today) {
+  if (saved && saved.date === today && (saved.version || 0) === DAILY_SEED_VERSION) {
     // Restore saved state
     wrongGuesses = saved.guesses || [];
     revealedIndices = new Set(saved.revealedIndices || []);
@@ -721,6 +724,7 @@ function startInfiniteGame() {
 function saveDailyState(solved, failed) {
   setPoolBucket("daily", currentSport, currentPool, {
     date: todayET(),
+    version: DAILY_SEED_VERSION,
     guesses: wrongGuesses,
     solved,
     failed,
