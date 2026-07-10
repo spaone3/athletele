@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://athletele.com/sitemap.xml
