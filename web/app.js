@@ -3,7 +3,7 @@ const SPORTS = ["nba", "mlb", "nfl", "nhl"];
 const STORAGE_KEY = "athletele_v1";
 // Bump to re-roll the daily player for every day (past today and forward)
 // without touching the midnight-ET reset. Used as a salt in the daily seed.
-const DAILY_SEED_VERSION = 2;
+const DAILY_SEED_VERSION = 3;
 
 // ── Team logo banks (grouped by conference → division; each conference = 1 row) ──
 // [abbr shown, ESPN CDN slug, full name]
@@ -720,6 +720,21 @@ function startInfiniteGame() {
   renderTable(current);
   input.focus();
 }
+
+
+//FOR SELECTING PLAYERS FOR PROMOTION CLIPS
+//http://localhost:8000/?sport=nba&player=Jayson+Tatum
+//http://localhost:8000/?sport=nfl&mode=infinite&pool=alltime&player=Emmitt+Smith
+// function startInfiniteGame() {
+//   const pool = getPool(currentSport);
+//   if (!pool.length) return;
+//   const forced = new URLSearchParams(location.search).get("player");
+//   const forcedHit = forced && pool.find(p => normalize(p.full_name) === normalize(forced));
+//   current = forcedHit || pool[Math.floor(Math.random() * pool.length)];
+//   revealOrder = seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9));
+//   renderTable(current);
+//   input.focus();
+// }
 
 function saveDailyState(solved, failed) {
   setPoolBucket("daily", currentSport, currentPool, {
