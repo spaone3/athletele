@@ -712,29 +712,31 @@ function startDailyGame() {
   if (!gameOver) input.focus();
 }
 
-function startInfiniteGame() {
-  const pool = getPool(currentSport);
-  if (!pool.length) return;
-  current = pool[Math.floor(Math.random() * pool.length)];
-  revealOrder = seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9));
-  renderTable(current);
-  input.focus();
-}
+// function startInfiniteGame() {
+//   const pool = getPool(currentSport);
+//   if (!pool.length) return;
+//   current = pool[Math.floor(Math.random() * pool.length)];
+//   revealOrder = seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9));
+//   renderTable(current);
+//   input.focus();
+// }
 
 
 //FOR SELECTING PLAYERS FOR PROMOTION CLIPS
 //http://localhost:8000/?sport=nba&player=Jayson+Tatum
 //http://localhost:8000/?sport=nfl&mode=infinite&pool=alltime&player=Emmitt+Smith
-// function startInfiniteGame() {
-//   const pool = getPool(currentSport);
-//   if (!pool.length) return;
-//   const forced = new URLSearchParams(location.search).get("player");
-//   const forcedHit = forced && pool.find(p => normalize(p.full_name) === normalize(forced));
-//   current = forcedHit || pool[Math.floor(Math.random() * pool.length)];
-//   revealOrder = seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9));
-//   renderTable(current);
-//   input.focus();
-// }
+
+function startInfiniteGame() {
+  const pool = getPool(currentSport);
+  if (!pool.length) return;
+  const forced = new URLSearchParams(location.search).get("player");
+  const forcedHit = forced && pool.find(p => normalize(p.full_name) === normalize(forced));
+  current = forcedHit || pool[Math.floor(Math.random() * pool.length)];
+  revealOrder = seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9));
+  renderTable(current);
+  input.focus();
+  
+}
 
 function saveDailyState(solved, failed) {
   setPoolBucket("daily", currentSport, currentPool, {
