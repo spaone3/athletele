@@ -934,18 +934,27 @@ function populateTeamDropdown() {
   sel.value = teamFilter || "";
 }
 
-function loadAndStart() {
+function loadAndStart(attempt = 0) {
   if (datasets[currentSport]) {
     startGame();
-  } else {
-    // Cache-bust: reload the JSON whenever the server has a newer copy.
-    fetch(SPORT_FILES[currentSport], { cache: "no-cache" }).then((r) => r.json()).then((data) => {
-      preprocess(currentSport, data);
-      computeEligibility(currentSport, data);
-      datasets[currentSport] = data;
-      startGame();
-    });
+    return;
   }
+  const sport = currentSport;
+  // Cache-bust: reload the JSON whenever the server has a newer copy.
+  fetch(SPORT_FILES[sport], { cache: "no-cache" })
+    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then((data) => {
+      preprocess(sport, data);
+      computeEligibility(sport, data);
+      datasets[sport] = data;
+      if (sport === currentSport) startGame();
+    })
+    .catch(() => {
+      // Flaky connection or interrupted transfer — retry with backoff (max 3).
+      if (attempt < 3 && sport === currentSport) {
+        setTimeout(() => loadAndStart(attempt + 1), 1000 * (attempt + 1));
+      }
+    });
 }
 
 // ── Event listeners ────────────────────────────────────────────────────────
@@ -996,6 +1005,24 @@ document.getElementById("team-filter").addEventListener("change", (e) => {
 // ── Modals ─────────────────────────────────────────────────────────────────
 function openModal(id) { document.getElementById(id).classList.add("open"); }
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+// ── Theme toggle ───────────────────────────────────────────────────────────
+const themeBtn = document.getElementById("theme-btn");
+
+function updateThemeBtn() {
+  const t = document.documentElement.getAttribute("data-theme");
+  // Label shows the mode you'd switch TO
+  themeBtn.textContent = t === "dark" ? "Light" : "Dark";
+}
+
+themeBtn.addEventListener("click", () => {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("athletele_theme", next); } catch (e) {}
+  updateThemeBtn();
+});
+
+updateThemeBtn();
 
 document.getElementById("info-btn").addEventListener("click", () => openModal("info-modal"));
 document.getElementById("info-feedback-link").addEventListener("click", () => {

@@ -4,6 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>About – Athletele</title>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("athletele_theme"); } catch (e) {}
+  if (t !== "dark" && t !== "light") {
+    t = (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  }
+  document.documentElement.setAttribute("data-theme", t);
+})();
+</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://athletele.com/about.html">
 <meta name="description" content="What Athletele is, how to play, and where the stats come from.">
@@ -12,8 +22,8 @@
 <style>
   .page { max-width: 720px; margin: 0 auto; line-height: 1.65; font-size: 15px; }
   .page h1 { font-size: 26px; }
-  .page h2 { color: #8a1c1c; font-size: 18px; margin-top: 28px; }
-  .page a { color: #8a1c1c; }
+  .page h2 { color: var(--accent); font-size: 18px; margin-top: 28px; }
+  .page a { color: var(--accent); }
   .back-link { display: inline-block; margin-bottom: 18px; }
 </style>
 </head>
