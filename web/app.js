@@ -586,9 +586,42 @@ function fmtValue(v, isPct = false) {
   return String(v);
 }
 
+// NFL: order the stat groups to match the player's position.
+// QB: passing first (default). RB: rushing, receiving, passing.
+// WR/TE: receiving, rushing, passing.
+const NFL_STAT_GROUPS = {
+  pass: ["pass_att", "pass_yds", "pass_td", "interceptions"],
+  rush: ["rush_att", "rush_yds", "rush_td"],
+  rec: ["rec", "rec_yds", "rec_td"],
+};
+
+function nflPrimaryPosition(player) {
+  const counts = {};
+  for (const s of player.seasons) {
+    const pos = s.position || "";
+    counts[pos] = (counts[pos] || 0) + 1;
+  }
+  return Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || "";
+}
+
+function orderNflColumns(columns, player) {
+  const pos = nflPrimaryPosition(player);
+  const groupOrder =
+    pos === "RB" || pos === "FB" ? ["rush", "rec", "pass"] :
+    pos === "WR" || pos === "TE" ? ["rec", "rush", "pass"] :
+    ["pass", "rush", "rec"]; // QB and anything else
+  const grouped = new Set(Object.values(NFL_STAT_GROUPS).flat());
+  const byKey = {};
+  for (const c of columns) byKey[c.key] = c;
+  const lead = columns.filter((c) => !grouped.has(c.key));
+  const tail = groupOrder.flatMap((g) => NFL_STAT_GROUPS[g].map((k) => byKey[k]).filter(Boolean));
+  return [...lead, ...tail];
+}
+
 function renderTable(player) {
   const data = datasets[currentSport];
-  const columns = data.columns[player.stat_type] || data.columns.default;
+  let columns = data.columns[player.stat_type] || data.columns.default;
+  if (currentSport === "nfl") columns = orderNflColumns(columns, player);
 
   const tr = document.createElement("tr");
   tr.innerHTML = columns.map((c) => `<th>${c.label}</th>`).join("");
