@@ -294,51 +294,53 @@ function seededShuffle(arr, seed) {
 }
 
 // ── Eligibility filters (per-sport quality gate) ───────────────────────────
+// Checkers take (statType, seasons) so they can be run over a player's full
+// career OR over a team-restricted subset of seasons (team filter).
 const ELIGIBILITY = {
   active: {
-    nba: (p) => p.seasons.some((s) => (s.pts || 0) >= 8),
-    nfl: (p) => p.seasons.some((s) =>
+    nba: (st, seasons) => seasons.some((s) => (s.pts || 0) >= 8),
+    nfl: (st, seasons) => seasons.some((s) =>
       (s.pass_yds || 0) >= 400 || (s.rush_yds || 0) >= 400 || (s.rec_yds || 0) >= 400),
-    mlb: (p) => {
-      const t = p.stat_type === "pitching" ? 20 : 120;
-      return p.seasons.some((s) => (s.g || 0) >= t);
+    mlb: (st, seasons) => {
+      const t = st === "pitching" ? 20 : 120;
+      return seasons.some((s) => (s.g || 0) >= t);
     },
-    nhl: (p) => {
-      if (p.stat_type === "goalie") {
-        return p.seasons.some((s) => (s.gp || 0) >= 15);
+    nhl: (st, seasons) => {
+      if (st === "goalie") {
+        return seasons.some((s) => (s.gp || 0) >= 15);
       }
-      return p.seasons.some((s) => (s.pts || 0) >= 20);
+      return seasons.some((s) => (s.pts || 0) >= 20);
     },
   },
   alltime: {
-    nba: (p) => p.seasons.filter((s) => (s.pts || 0) >= 10).length >= 3,
-    nfl: (p) => {
+    nba: (st, seasons) => seasons.filter((s) => (s.pts || 0) >= 10).length >= 3,
+    nfl: (st, seasons) => {
       let pass = 0, rush = 0, rec = 0;
-      for (const s of p.seasons) {
+      for (const s of seasons) {
         pass += s.pass_yds || 0;
         rush += s.rush_yds || 0;
         rec += s.rec_yds || 0;
       }
       return pass >= 4000 || rush >= 1500 || rec >= 1500;
     },
-    mlb: (p) => {
-      if (p.stat_type === "pitching") {
+    mlb: (st, seasons) => {
+      if (st === "pitching") {
         let g = 0, ip = 0;
-        for (const s of p.seasons) { g += s.g || 0; ip += parseFloat(s.ip) || 0; }
+        for (const s of seasons) { g += s.g || 0; ip += parseFloat(s.ip) || 0; }
         return g >= 200 || ip >= 500;
       }
       let g = 0;
-      for (const s of p.seasons) g += s.g || 0;
+      for (const s of seasons) g += s.g || 0;
       return g >= 500;
     },
-    nhl: (p) => {
-      if (p.stat_type === "goalie") {
+    nhl: (st, seasons) => {
+      if (st === "goalie") {
         let gp = 0, w = 0;
-        for (const s of p.seasons) { gp += s.gp || 0; w += s.w || 0; }
+        for (const s of seasons) { gp += s.gp || 0; w += s.w || 0; }
         return gp >= 100 || w >= 40;
       }
       let gp = 0, pts = 0;
-      for (const s of p.seasons) { gp += s.gp || 0; pts += s.pts || 0; }
+      for (const s of seasons) { gp += s.gp || 0; pts += s.pts || 0; }
       return gp >= 300 || pts >= 200;
     },
   },
@@ -348,14 +350,42 @@ function computeEligibility(sport, data) {
   const a = ELIGIBILITY.active[sport];
   const t = ELIGIBILITY.alltime[sport];
   for (const p of data.players) {
-    p._activeEligible = a ? a(p) : true;
-    const careerOk = t ? t(p) : true;
+    p._activeEligible = a ? a(p.stat_type, p.seasons) : true;
+    const careerOk = t ? t(p.stat_type, p.seasons) : true;
     // All-Time is a superset of Active: any currently-rostered player who
     // qualifies for the Active pool is always guessable in All-Time too
     // (e.g. Payton Pritchard, who has a strong recent season but not yet a
     // full career resume). Retired players still need the career threshold.
     p._alltimeEligible = careerOk || (p.is_active && p._activeEligible);
   }
+}
+
+// Restrict a player's seasons to those with a given franchise. Multi-team
+// seasons contribute only the matching per-team split from team_stats.
+function seasonsForTeamFamily(p, family) {
+  const out = [];
+  for (const s of p.seasons) {
+    if (Array.isArray(s.team)) {
+      for (const ts of (s.team_stats || [])) {
+        if (family.has(ts.team)) out.push({ ...ts, season: s.season });
+      }
+    } else if (family.has(s.team)) {
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+// Team-scoped eligibility: with a team selected, the thresholds must be met
+// using only that team's seasons (same superset rule for active players).
+function teamScopedEligible(sport, p, family) {
+  const seasons = seasonsForTeamFamily(p, family);
+  if (!seasons.length) return false;
+  const t = ELIGIBILITY.alltime[sport];
+  const a = ELIGIBILITY.active[sport];
+  const careerOk = t ? t(p.stat_type, seasons) : true;
+  const activeOk = p.is_active && (a ? a(p.stat_type, seasons) : true);
+  return careerOk || activeOk;
 }
 
 // Collapse per-team split rows within a season into a single row that carries
@@ -432,10 +462,14 @@ function passesEraTeamFilter(p) {
 function getPool(sport) {
   const all = datasets[sport]?.players || [];
   const wantActive = currentPool === "active";
+  // With a team selected (Infinite → All-Time), thresholds are computed from
+  // that franchise's seasons only — not the player's whole career.
+  const family = (!wantActive && currentMode === "infinite" && teamFilter)
+    ? getTeamFamily(sport, teamFilter) : null;
   return all.filter((p) => {
     const baseOk = wantActive
       ? p.is_active && p._activeEligible
-      : p._alltimeEligible;  // All-Time: everyone meeting the career threshold
+      : (family ? teamScopedEligible(sport, p, family) : p._alltimeEligible);
     return baseOk && passesEraTeamFilter(p);
   });
 }
