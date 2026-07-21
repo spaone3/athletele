@@ -418,7 +418,7 @@ const ELIGIBILITY = {
         rush += s.rush_yds || 0;
         rec += s.rec_yds || 0;
       }
-      return pass >= 4000 || rush >= 1500 || rec >= 1500;
+      return pass >= 7500 || (rush + rec) >= 5000;
     },
     mlb: (st, seasons) => {
       if (st === "pitching") {
@@ -585,7 +585,28 @@ function getDailyRevealOrder(player, sport) {
   const n = player.seasons.length;
   const isAlltime = currentPool === "alltime";
   const seed = dateSeed(todayET(), SPORTS.indexOf(sport) + 100 + (isAlltime ? 1000 : 0) + DAILY_SEED_VERSION * 10000);
-  return seededShuffle([...Array(n).keys()], seed);
+  return diversifyRevealOrder(seededShuffle([...Array(n).keys()], seed), player.seasons);
+}
+
+// Reorder revealed seasons so each successive reveal introduces a team the
+// player hasn't shown yet — so a 2nd wrong guess reveals a *different* team.
+// Falls back to the base order once every team has appeared.
+function diversifyRevealOrder(order, seasons) {
+  const teamsOf = (i) => {
+    const t = seasons[i].team;
+    return Array.isArray(t) ? t : [String(t)];
+  };
+  const result = [];
+  const used = new Set();
+  const remaining = [...order];
+  while (remaining.length) {
+    let idx = remaining.findIndex((i) => teamsOf(i).some((t) => !used.has(t)));
+    if (idx === -1) idx = 0;
+    const pick = remaining.splice(idx, 1)[0];
+    result.push(pick);
+    teamsOf(pick).forEach((t) => used.add(t));
+  }
+  return result;
 }
 
 // ── DOM refs ───────────────────────────────────────────────────────────────
@@ -936,10 +957,12 @@ function startInfiniteGame() {
   const forced = new URLSearchParams(location.search).get("player");
   const forcedHit = forced && pool.find(p => normalize(p.full_name) === normalize(forced));
   current = forcedHit || pool[Math.floor(Math.random() * pool.length)];
-  revealOrder = seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9));
+  revealOrder = diversifyRevealOrder(
+    seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9)),
+    current.seasons);
   renderTable(current);
   input.focus();
-  
+
 }
 
 function saveDailyState(solved, failed) {

@@ -551,6 +551,15 @@ tbody tr:nth-child(even) { background: var(--card-alt); }
 .team-cell-logo { width: 26px; height: 26px; object-fit: contain; vertical-align: middle; display: block; }
 .team-cell-abbr { font-weight: 600; }
 
+/* Dark mode: give logos a faint white halo so dark logos (Yankees navy,
+   Padres brown/navy, etc.) stay visible against the dark background. */
+:root[data-theme="dark"] .team-cell-logo,
+:root[data-theme="dark"] .team-logo img,
+:root[data-theme="dark"] .conf-bank-item img {
+  filter: drop-shadow(0 0 1.1px rgba(255, 255, 255, 0.95))
+          drop-shadow(0 0 1.1px rgba(255, 255, 255, 0.55));
+}
+
 /* Hidden reveal — a neutral league logo, slightly blurred, leaks nothing */
 .team-cell-blurred > * {
   filter: blur(2.5px);
