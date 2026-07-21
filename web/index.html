@@ -128,7 +128,15 @@
 
   <div class="streak-display-wrap"><div class="streak-display" id="streak-display"></div></div>
   <div class="community-stats" id="community-stats" style="display:none"></div>
-  <p class="hint">Each wrong guess reveals a team</p>
+  <div class="hint reveal-toggle">
+    <input type="checkbox" id="reveal-teams-checkbox" checked>
+    <label for="reveal-teams-checkbox">Reveal a</label>
+    <select id="reveal-mode-select" class="reveal-mode-select">
+      <option value="team">team</option>
+      <option value="conference">conference</option>
+    </select>
+    <label for="reveal-teams-checkbox">on wrong guesses</label>
+  </div>
 
   <div class="guess-area">
     <div class="input-wrap">

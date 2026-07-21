@@ -108,7 +108,7 @@ function getTeamSlugMap(sport) {
 
 function _singleTeamCell(teamVal, sport) {
   const slug = getTeamSlugMap(sport)[teamVal];
-  if (!slug) return teamVal;
+  if (!slug) return `<span class="team-cell"><span class="team-cell-abbr">${teamVal}</span></span>`;
   return `<span class="team-cell">
     <img class="team-cell-logo" src="https://a.espncdn.com/i/teamlogos/${sport}/500/${slug}.png" alt="${teamVal}" title="${teamVal}" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
     <span class="team-cell-abbr" style="display:none">${teamVal}</span>
@@ -122,6 +122,85 @@ function teamCellContent(teamVal, sport) {
       `</span>`;
   }
   return _singleTeamCell(teamVal, sport);
+}
+
+// ── Conference / league reveal ─────────────────────────────────────────────
+// Index 0 / 1 lines up with the two top-level groups in TEAM_LOGOS[sport]
+// (East/West, AFC/NFC, AL/NL). Logos from ESPN's CDN; NHL has none, so it
+// falls back to a text badge.
+const CONFERENCE_INFO = {
+  nba: { label: "Conference", confs: [
+    { name: "Eastern Conference", short: "East", logo: "https://a.espncdn.com/i/teamlogos/nba/500/east.png" },
+    { name: "Western Conference", short: "West", logo: "https://a.espncdn.com/i/teamlogos/nba/500/west.png" },
+  ] },
+  nfl: { label: "Conference", confs: [
+    { name: "AFC", short: "AFC", logo: "https://a.espncdn.com/i/teamlogos/nfl/500/afc.png" },
+    { name: "NFC", short: "NFC", logo: "https://a.espncdn.com/i/teamlogos/nfl/500/nfc.png" },
+  ] },
+  mlb: { label: "League", confs: [
+    { name: "American League", short: "AL", logo: "https://a.espncdn.com/i/teamlogos/mlb/500/al.png" },
+    { name: "National League", short: "NL", logo: "https://a.espncdn.com/i/teamlogos/mlb/500/nl.png" },
+  ] },
+  nhl: { label: "Conference", confs: [
+    { name: "Eastern Conference", short: "East", logo: null },
+    { name: "Western Conference", short: "West", logo: null },
+  ] },
+};
+
+const _confBySlugCache = {};
+function getConfBySlug(sport) {
+  if (_confBySlugCache[sport]) return _confBySlugCache[sport];
+  const map = {};
+  const confs = TEAM_LOGOS[sport] || [];
+  for (let ci = 0; ci < confs.length; ci++) {
+    for (const division of confs[ci]) {
+      for (const [, slug] of division) map[slug] = ci;
+    }
+  }
+  _confBySlugCache[sport] = map;
+  return map;
+}
+
+function getTeamConfIndex(sport, abbr) {
+  const slug = getTeamSlugMap(sport)[abbr];
+  if (!slug) return null;
+  const ci = getConfBySlug(sport)[slug];
+  return ci === undefined ? null : ci;
+}
+
+function _confBadge(sport, ci) {
+  const info = CONFERENCE_INFO[sport];
+  if (!info || ci == null || !info.confs[ci]) return `<span class="team-cell"><span class="conf-badge">?</span></span>`;
+  const conf = info.confs[ci];
+  if (conf.logo) {
+    return `<span class="team-cell">
+      <img class="team-cell-logo" src="${conf.logo}" alt="${conf.name}" title="${conf.name}" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';">
+      <span class="conf-badge" style="display:none">${conf.short}</span>
+    </span>`;
+  }
+  return `<span class="team-cell"><span class="conf-badge" title="${conf.name}">${conf.short}</span></span>`;
+}
+
+// Uniform "hidden" placeholder: the league logo (same for every hidden cell),
+// shown slightly blurred so it reads as concealed without leaking the team.
+function leagueLogoPlaceholder(sport) {
+  return `<span class="team-cell"><img class="team-cell-logo" src="https://a.espncdn.com/i/teamlogos/leagues/500/${sport}.png" alt="Hidden" title="Check the box to reveal"></span>`;
+}
+
+// Renders the conference(s) for a season's team(s), de-duplicated.
+function confCellContent(teamVal, sport) {
+  const teams = Array.isArray(teamVal) ? teamVal : [teamVal];
+  const seen = new Set();
+  const parts = [];
+  for (const t of teams) {
+    const ci = getTeamConfIndex(sport, t);
+    const key = ci == null ? "t:" + t : "c:" + ci;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parts.push(ci == null ? _singleTeamCell(t, sport) : _confBadge(sport, ci));
+  }
+  if (parts.length > 1) return `<span class="team-cell team-cell-multi">${parts.join("")}</span>`;
+  return parts.join("") || _singleTeamCell(teamVal, sport);
 }
 
 function renderLogoBank() {
@@ -144,7 +223,23 @@ function renderLogoBank() {
         </div>
       `).join("")}
     </div>
+  `).join("") + renderConfBank(currentSport);
+}
+
+// Conference logos beneath the team logos in the logo bank.
+function renderConfBank(sport) {
+  const info = CONFERENCE_INFO[sport];
+  if (!info) return "";
+  const items = info.confs.map((conf) => `
+    <div class="team-logo conf-bank-item" title="${conf.name}">
+      ${conf.logo
+        ? `<img src="${conf.logo}" alt="${conf.name}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+           <span class="team-abbr-fallback">${conf.short}</span>`
+        : `<span class="conf-bank-badge">${conf.short}</span>`}
+      <span class="team-abbr-label">${conf.short}</span>
+    </div>
   `).join("");
+  return `<div class="logo-conf-row">${items}</div>`;
 }
 
 // ── URL state (sport / mode / pool / era / team) ──────────────────────────
@@ -185,6 +280,8 @@ let currentMode = "daily";
 let currentPool = "active"; // "active" | "alltime" — applies to both Daily and Infinite
 let decadeCutoff = 0; // 0 = all eras; else min season start year (Infinite All-Time only)
 let teamFilter = "";  // "" = all teams; else team abbr (Infinite All-Time only)
+let revealMode = "team"; // "team" | "conference" — what the reveal shows
+try { const _rm = localStorage.getItem("athletele_reveal_mode"); if (_rm === "team" || _rm === "conference") revealMode = _rm; } catch (e) {}
 let current = null;
 let gameOver = false;
 let wrongGuesses = [];
@@ -501,6 +598,28 @@ const streakEl = document.getElementById("streak-display");
 const input = document.getElementById("guess-input");
 const suggestionsEl = document.getElementById("suggestions");
 const newPlayerBtn = document.getElementById("new-player-btn");
+
+// Reveal-teams preference: defaults to on; an uncheck is remembered.
+const revealTeamsCheckbox = document.getElementById("reveal-teams-checkbox");
+try { revealTeamsCheckbox.checked = localStorage.getItem("athletele_reveal_teams") !== "0"; } catch (e) {}
+revealTeamsCheckbox.addEventListener("change", () => {
+  try { localStorage.setItem("athletele_reveal_teams", revealTeamsCheckbox.checked ? "1" : "0"); } catch (e) {}
+  if (current) renderTable(current);
+});
+
+// Team / Conference dropdown sits inline in the "Reveal a ___ on wrong guesses"
+// line. The second option's word (conference/league) is sport-dependent.
+const revealModeSelect = document.getElementById("reveal-mode-select");
+function updateRevealModeDropdown() {
+  const info = CONFERENCE_INFO[currentSport];
+  revealModeSelect.options[1].text = info ? info.label.toLowerCase() : "conference";
+  revealModeSelect.value = revealMode;
+}
+revealModeSelect.addEventListener("change", () => {
+  revealMode = revealModeSelect.value;
+  try { localStorage.setItem("athletele_reveal_mode", revealMode); } catch (e) {}
+  if (current) renderTable(current);
+});
 let activeSuggestion = -1;
 
 // ── Per-sport, per-pool storage helpers ────────────────────────────────────
@@ -670,9 +789,27 @@ function renderTable(player) {
       if (c.key === "team") {
         const raw = s[c.key];
         const teamVal = Array.isArray(raw) ? raw : (fmtValue(raw) || "—");
-        const inner = teamCellContent(teamVal, currentSport);
-        if (revealedIndices.has(i)) return `<td class="team-revealed">${inner}</td>`;
-        if (lateRevealedIndices.has(i)) return `<td class="team-late">${inner}</td>`;
+        const isRevealed = revealedIndices.has(i);
+        const isLate = lateRevealedIndices.has(i);
+        // Game over: always show the real teams, unblurred (regardless of mode).
+        if (gameOver) {
+          if (isRevealed || isLate) {
+            const cls = isLate ? "team-late" : "team-revealed";
+            return `<td class="${cls}">${teamCellContent(teamVal, currentSport)}</td>`;
+          }
+          return `<td class="team-hidden">???</td>`;
+        }
+        // Mid-game revealed cell.
+        if (isRevealed) {
+          if (revealTeamsCheckbox.checked) {
+            const inner = revealMode === "conference"
+              ? confCellContent(teamVal, currentSport)
+              : teamCellContent(teamVal, currentSport);
+            return `<td class="team-revealed">${inner}</td>`;
+          }
+          // Hidden: uniform blurred league logo — leaks nothing about the team.
+          return `<td class="team-revealed team-cell-blurred">${leagueLogoPlaceholder(currentSport)}</td>`;
+        }
         return `<td class="team-hidden">???</td>`;
       }
       if (c.key === "season" && currentSport === "nhl") {
@@ -956,6 +1093,7 @@ function switchSport(sport) {
   document.querySelectorAll(".mode-tab[data-mode]").forEach((el) => el.classList.toggle("active", el.dataset.mode === "daily"));
   document.querySelectorAll("[data-pool]").forEach((el) => el.classList.toggle("active", el.dataset.pool === "active"));
   populateTeamDropdown();
+  updateRevealModeDropdown();
   updateDecadeRowVisibility();
   renderLogoBank();
   writeUrlState();
@@ -1173,6 +1311,7 @@ document.getElementById("feedback-form").addEventListener("submit", async (e) =>
 })();
 renderLogoBank();
 populateTeamDropdown();
+updateRevealModeDropdown();
 // team dropdown is populated per-sport; if a team was in URL, reselect it
 const _tsel = document.getElementById("team-filter");
 if (_tsel && teamFilter) _tsel.value = teamFilter;
