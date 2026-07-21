@@ -68,7 +68,25 @@ const TEAM_LOGOS = {
 
 // Aliases: data-source abbrs that don't match a TEAM_LOGOS entry but map to a current franchise
 const TEAM_SLUG_ALIAS = {
-  nba: { GOS: "gs", SDC: "lac", KCK: "sac", NJN: "bkn", SEA: "okc", VAN: "mem" },
+  nba: {
+    // relocated/renamed franchises → current team logo
+    GOS: "gs", SDC: "lac", KCK: "sac", NJN: "bkn", VAN: "mem",
+    SAN: "sa",                       // San Antonio Spurs (early code)
+    MNL: "lal",                      // Minneapolis Lakers
+    PHW: "gs", SFW: "gs",            // Philadelphia / San Francisco Warriors
+    PHL: "phi", SYR: "phi",          // 76ers (alt code) / Syracuse Nationals
+    UTH: "utah", NOJ: "utah",        // Utah Jazz (alt code) / New Orleans Jazz
+    CIN: "sac", ROC: "sac",          // Cincinnati / Rochester Royals → Kings
+    STL: "atl", TCB: "atl", MIH: "atl", // St. Louis Hawks / Tri-Cities / Milwaukee Hawks
+    BLT: "wsh", CHZ: "wsh", CHP: "wsh", CAP: "wsh", // Baltimore/Chicago Zephyrs/Packers/Capital Bullets
+    CHH: "cha",                      // original Charlotte Hornets
+    NOH: "no", NOK: "no",            // New Orleans Hornets → Pelicans
+    SDR: "hou",                      // San Diego Rockets → Houston
+    FTW: "det",                      // Fort Wayne Pistons → Detroit
+    BUF: "lac",                      // Buffalo Braves → Clippers
+    NYN: "bkn",                      // New York Nets → Brooklyn
+    SEA: "okc",                      // Seattle SuperSonics → OKC (self-hosted Sonics logo TODO)
+  },
   mlb: { ATH: "oak", AZ: "ari", CWS: "chw" },
   nfl: { LA: "lar" },
   nhl: {
