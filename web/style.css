@@ -556,8 +556,8 @@ tbody tr:nth-child(even) { background: var(--card-alt); }
 :root[data-theme="dark"] .team-cell-logo,
 :root[data-theme="dark"] .team-logo img,
 :root[data-theme="dark"] .conf-bank-item img {
-  filter: drop-shadow(0 0 1.1px rgba(255, 255, 255, 0.95))
-          drop-shadow(0 0 1.1px rgba(255, 255, 255, 0.55));
+  filter: drop-shadow(0 0 1.1px rgba(255, 255, 255, 0.45))
+          drop-shadow(0 0 1.1px rgba(255, 255, 255, 0.25));
 }
 
 /* Hidden reveal — a neutral league logo, slightly blurred, leaks nothing */
