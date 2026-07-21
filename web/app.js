@@ -80,7 +80,7 @@ const TEAM_SLUG_ALIAS = {
     STL: "atl", TCB: "atl", MIH: "atl", // St. Louis Hawks / Tri-Cities / Milwaukee Hawks
     BLT: "wsh", CHZ: "wsh", CHP: "wsh", CAP: "wsh", // Baltimore/Chicago Zephyrs/Packers/Capital Bullets
     CHH: "cha",                      // original Charlotte Hornets
-    NOH: "no", NOK: "no",            // New Orleans Hornets → Pelicans
+    // NOH / NOK (New Orleans Hornets) intentionally left as text, not Pelicans
     SDR: "hou",                      // San Diego Rockets → Houston
     FTW: "det",                      // Fort Wayne Pistons → Detroit
     BUF: "lac",                      // Buffalo Braves → Clippers

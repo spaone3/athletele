@@ -13,7 +13,7 @@ import re
 import sys
 import time
 import urllib.request
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Comment
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -62,6 +62,10 @@ def _cell(row, key):
 def parse_splits(html):
     """Returns {year(int): {team: {stat: val}}} merged across rush/rec + passing."""
     soup = BeautifulSoup(html, "lxml")
+    # PFR hides secondary stat tables inside HTML comments; parse those too.
+    for c in soup.find_all(string=lambda t: isinstance(t, Comment)):
+        if "table" in c and ("_and_" in c or "passing" in c):
+            soup.append(BeautifulSoup(c, "lxml"))
     out = {}
 
     def walk(table_id, mapping):
@@ -103,6 +107,18 @@ def parse_splits(html):
 ALL_KEYS = ["g", "pass_att", "pass_yds", "pass_td", "interceptions",
             "rush_att", "rush_yds", "rush_td", "rec", "rec_yds", "rec_td"]
 
+# Old PFR team codes → current logo-compatible codes (mirrors the historical
+# single-team scraper so split codes render logos too).
+TEAM_ALIAS = {
+    "SFO": "SF", "KAN": "KC", "NOR": "NO", "GNB": "GB", "NWE": "NE", "TAM": "TB",
+    "SDG": "LAC", "LAX": "LAC", "OAK": "LV", "RAI": "LV", "LVR": "LV",
+    "PHO": "ARI", "STL": "LAR", "RAM": "LAR", "LAM": "LAR",
+}
+
+
+def norm_team(t):
+    return TEAM_ALIAS.get(t, t)
+
 
 def build_team_stats(season_year, splits, aggregate_row):
     """Return ordered list of per-team split dicts for a season, or None."""
@@ -111,13 +127,27 @@ def build_team_stats(season_year, splits, aggregate_row):
         return None
     rows = []
     for team, d in by_team.items():
-        row = {"team": team}
+        row = {"team": norm_team(team)}
         for k in ALL_KEYS:
             row[k] = d.get(k, 0)
         rows.append(row)
-    # Order by games played descending as a stable proxy for chronology
     rows.sort(key=lambda r: -r["g"])
     return rows
+
+
+def renormalize_existing(nfl):
+    """Fix already-split seasons whose split codes used old PFR abbreviations."""
+    fixed = 0
+    for p in nfl["players"]:
+        for s in p["seasons"]:
+            if isinstance(s.get("team"), list):
+                new_list = [norm_team(t) for t in s["team"]]
+                if new_list != s["team"]:
+                    s["team"] = new_list
+                    fixed += 1
+                for ts in s.get("team_stats", []):
+                    ts["team"] = norm_team(ts["team"])
+    return fixed
 
 
 def construct_pfr_id_candidates(full_name):
@@ -134,6 +164,9 @@ def construct_pfr_id_candidates(full_name):
 def main():
     with open(JSON_PATH, "r", encoding="utf-8") as f:
         nfl = json.load(f)
+
+    renorm = renormalize_existing(nfl)
+    print(f"Re-normalized {renorm} existing split seasons to current team codes")
 
     todo = []
     for p in nfl["players"]:
