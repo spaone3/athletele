@@ -124,7 +124,19 @@ function getTeamSlugMap(sport) {
   return map;
 }
 
+// Self-hosted logos for defunct/rebranded teams ESPN's CDN doesn't carry.
+const LOCAL_LOGO = {
+  nba: { SEA: { url: "/logos/nba-sea.png", name: "Seattle SuperSonics" } },
+};
+
 function _singleTeamCell(teamVal, sport) {
+  const local = (LOCAL_LOGO[sport] || {})[teamVal];
+  if (local) {
+    return `<span class="team-cell">
+      <img class="team-cell-logo" src="${local.url}" alt="${local.name}" title="${local.name}" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+      <span class="team-cell-abbr" style="display:none">${teamVal}</span>
+    </span>`;
+  }
   const slug = getTeamSlugMap(sport)[teamVal];
   if (!slug) return `<span class="team-cell"><span class="team-cell-abbr">${teamVal}</span></span>`;
   return `<span class="team-cell">
