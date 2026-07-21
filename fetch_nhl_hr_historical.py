@@ -89,12 +89,23 @@ def parse_rows(html):
     if not tbody:
         return []
     rows = tbody.find_all("tr", class_=lambda c: c != "thead")
-    # Old key -> new key aliases (bidirectional lookup below)
+    # Old key -> new key aliases (bidirectional lookup below).
+    # Modern HR (2024+ snapshots) renamed the goalie data-stats; map them back
+    # to the legacy keys the row builders read so both schemas parse identically.
     ALIAS = {
         "name_display": "player",
         "team_name_abbr": "team_id",
         "games": "games_played",
         "assists_es": "assists_ev",
+        # modern goalie schema -> legacy goalie keys
+        "goalie_games": "games_goalie",
+        "goalie_wins": "wins_goalie",
+        "goalie_losses": "losses_goalie",
+        "goalie_ties": "ties_goalie",  # post-lockout this column holds OT losses
+        "goalie_goals_against": "goals_against",
+        "shots_against_goalie": "shots_against",
+        "save_pct_goalie": "save_pct",
+        "goalie_shutouts": "shutouts",
     }
     out = []
     for r in rows:
