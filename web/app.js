@@ -5,6 +5,33 @@ const STORAGE_KEY = "athletele_v1";
 // without touching the midnight-ET reset. Used as a salt in the daily seed.
 const DAILY_SEED_VERSION = 3;
 
+// Manual daily overrides: pin a specific mystery player for a given day.
+// Key format: `${YYYY-MM-DD}|${sport}|${pool}` (pool = "active" | "alltime").
+// The named player must exist in that sport's data; otherwise the normal
+// seeded pick is used.
+const DAILY_OVERRIDES = {
+  // 2026-07-21 (today): pinned to the currently-live picks so deploying the
+  // new eligibility rules doesn't change today's puzzle for anyone mid-game.
+  "2026-07-21|mlb|active": "Robert Suarez",
+  "2026-07-21|mlb|alltime": "Bob Boone",
+  "2026-07-21|nba|active": "Gui Santos",
+  "2026-07-21|nba|alltime": "Gail Goodrich",
+  "2026-07-21|nfl|active": "Nick Mullens",
+  "2026-07-21|nfl|alltime": "Alfred Morris",
+  "2026-07-21|nhl|active": "Devon Toews",
+  "2026-07-21|nhl|alltime": "Devan Dubnyk",
+  // 2026-07-22 (tomorrow): pinned to the intended lineup under the new rules,
+  // locked so further tweaks won't shift tomorrow's already-scheduled puzzle.
+  "2026-07-22|mlb|active": "Vinnie Pasquantino",
+  "2026-07-22|mlb|alltime": "Bob Bescher",
+  "2026-07-22|nba|active": "Mikal Bridges",
+  "2026-07-22|nba|alltime": "Tim Duncan",
+  "2026-07-22|nfl|active": "Nick Chubb",
+  "2026-07-22|nfl|alltime": "Ron Jessie",
+  "2026-07-22|nhl|active": "Dmitri Voronkov",
+  "2026-07-22|nhl|alltime": "Devante Smith-Pelly",
+};
+
 // ── Team logo banks (grouped by conference → division; each conference = 1 row) ──
 // [abbr shown, ESPN CDN slug, full name]
 const TEAM_LOGOS = {
@@ -284,6 +311,7 @@ function readUrlState() {
     pool: ["active", "alltime"].includes(rawPool) ? rawPool : null,
     era: parseInt(q.get("era")) || 0,
     team: q.get("team") || "",
+    minPpg: [0, 5, 10, 15, 20].includes(parseInt(q.get("mp"))) ? parseInt(q.get("mp")) : null,
   };
 }
 
@@ -295,6 +323,7 @@ function writeUrlState() {
   if (currentMode === "infinite" && currentPool === "alltime") {
     if (decadeCutoff) p.set("era", String(decadeCutoff));
     if (teamFilter) p.set("team", teamFilter);
+    if (currentSport === "nba" && minPpg !== 10) p.set("mp", String(minPpg));
   }
   const qs = p.toString();
   const newUrl = window.location.pathname + (qs ? "?" + qs : "");
@@ -310,6 +339,7 @@ let currentMode = "daily";
 let currentPool = "active"; // "active" | "alltime" — applies to both Daily and Infinite
 let decadeCutoff = 0; // 0 = all eras; else min season start year (Infinite All-Time only)
 let teamFilter = "";  // "" = all teams; else team abbr (Infinite All-Time only)
+let minPpg = 10;      // NBA team-mode: min PPG a season needs to make the answer pool (0/5/10/15/20)
 let revealMode = "team"; // "team" | "conference" — what the reveal shows
 try { const _rm = localStorage.getItem("athletele_reveal_mode"); if (_rm === "team" || _rm === "conference") revealMode = _rm; } catch (e) {}
 let current = null;
@@ -429,8 +459,10 @@ const ELIGIBILITY = {
     nfl: (st, seasons) => seasons.some((s) =>
       (s.pass_yds || 0) >= 400 || (s.rush_yds || 0) >= 400 || (s.rec_yds || 0) >= 400),
     mlb: (st, seasons) => {
-      const t = st === "pitching" ? 20 : 120;
-      return seasons.some((s) => (s.g || 0) >= t);
+      if (st === "pitching") {
+        return seasons.filter((s) => (parseFloat(s.ip) || 0) >= 125).length >= 2;
+      }
+      return seasons.filter((s) => (s.ab || 0) >= 300).length >= 2;
     },
     nhl: (st, seasons) => {
       if (st === "goalie") {
@@ -440,7 +472,7 @@ const ELIGIBILITY = {
     },
   },
   alltime: {
-    nba: (st, seasons) => seasons.filter((s) => (s.pts || 0) >= 10).length >= 3,
+    nba: (st, seasons) => seasons.filter((s) => (s.pts || 0) >= 10).length >= 5,
     nfl: (st, seasons) => {
       let pass = 0, rush = 0, rec = 0;
       for (const s of seasons) {
@@ -448,7 +480,7 @@ const ELIGIBILITY = {
         rush += s.rush_yds || 0;
         rec += s.rec_yds || 0;
       }
-      return pass >= 7500 || (rush + rec) >= 5000;
+      return pass >= 7500 || (rush + rec) >= 4000;
     },
     mlb: (st, seasons) => {
       if (st === "pitching") {
@@ -471,6 +503,14 @@ const ELIGIBILITY = {
       return gp >= 300 || pts >= 200;
     },
   },
+  // Team-scoped All-Time thresholds, applied to only the selected franchise's
+  // seasons. A sport with no entry here means "any player who ever played for
+  // the team is guessable" (no statistical threshold).
+  alltimeTeam: {
+    // Threshold is user-curated via the Min PPG dropdown (default 10; 0 lets
+    // anyone who played for the team be the answer).
+    nba: (st, seasons) => seasons.filter((s) => (s.pts || 0) >= minPpg).length >= 1,
+  },
 };
 
 function computeEligibility(sport, data) {
@@ -478,12 +518,9 @@ function computeEligibility(sport, data) {
   const t = ELIGIBILITY.alltime[sport];
   for (const p of data.players) {
     p._activeEligible = a ? a(p.stat_type, p.seasons) : true;
-    const careerOk = t ? t(p.stat_type, p.seasons) : true;
-    // All-Time is a superset of Active: any currently-rostered player who
-    // qualifies for the Active pool is always guessable in All-Time too
-    // (e.g. Payton Pritchard, who has a strong recent season but not yet a
-    // full career resume). Retired players still need the career threshold.
-    p._alltimeEligible = careerOk || (p.is_active && p._activeEligible);
+    // All-Time eligibility is the career threshold for everyone — active and
+    // retired players alike are held to the same all-time standard.
+    p._alltimeEligible = t ? t(p.stat_type, p.seasons) : true;
   }
 }
 
@@ -503,16 +540,20 @@ function seasonsForTeamFamily(p, family) {
   return out;
 }
 
-// Team-scoped eligibility: with a team selected, the thresholds must be met
-// using only that team's seasons (same superset rule for active players).
+// Team-scoped SOLUTION eligibility: who can be the mystery player with a team
+// selected. The player must have played for the franchise; then:
+//   • NFL — judged on FULL-CAREER totals (7,500+ career pass, or 4,000+ career
+//     rush+rec); the yards need not have come with the selected team.
+//   • NBA — the relaxed team rule (1 season of 10+ PPG *with* the team).
+//   • others — the full career bar applied to only that team's seasons.
+// Active/retired status is irrelevant here. (Valid *guesses* are broader — see
+// getGuessPool.)
 function teamScopedEligible(sport, p, family) {
   const seasons = seasonsForTeamFamily(p, family);
   if (!seasons.length) return false;
-  const t = ELIGIBILITY.alltime[sport];
-  const a = ELIGIBILITY.active[sport];
-  const careerOk = t ? t(p.stat_type, seasons) : true;
-  const activeOk = p.is_active && (a ? a(p.stat_type, seasons) : true);
-  return careerOk || activeOk;
+  if (sport === "nfl") return p._alltimeEligible;
+  const teamFn = ELIGIBILITY.alltimeTeam[sport] || ELIGIBILITY.alltime[sport];
+  return teamFn ? teamFn(p.stat_type, seasons) : true;
 }
 
 // Collapse per-team split rows within a season into a single row that carries
@@ -586,6 +627,16 @@ function passesEraTeamFilter(p) {
 }
 
 // ── Player pools ───────────────────────────────────────────────────────────
+// All-Time SOLUTION eligibility with no team selected. NBA reads the live
+// Min PPG dropdown (5+ seasons averaging at least that PPG); other sports use
+// the precomputed career flag.
+function alltimeSolutionEligible(sport, p) {
+  if (sport === "nba") {
+    return p.seasons.filter((s) => (s.pts || 0) >= minPpg).length >= 5;
+  }
+  return p._alltimeEligible;
+}
+
 function getPool(sport) {
   const all = datasets[sport]?.players || [];
   const wantActive = currentPool === "active";
@@ -596,14 +647,31 @@ function getPool(sport) {
   return all.filter((p) => {
     const baseOk = wantActive
       ? p.is_active && p._activeEligible
-      : (family ? teamScopedEligible(sport, p, family) : p._alltimeEligible);
+      : (family ? teamScopedEligible(sport, p, family) : alltimeSolutionEligible(sport, p));
     return baseOk && passesEraTeamFilter(p);
   });
 }
 
+// Valid-guess pool: which names the player is allowed to type / see suggested.
+// With a team selected, ANY player who ever played for that team is a valid
+// guess (even if they don't clear the bar to be the answer). Otherwise the
+// guess pool matches the solution pool.
+function getGuessPool(sport) {
+  const teamMode = currentPool === "alltime" && currentMode === "infinite" && teamFilter;
+  if (!teamMode) return getPool(sport);
+  const all = datasets[sport]?.players || [];
+  return all.filter((p) => passesEraTeamFilter(p));
+}
+
 function getDailyPlayer(sport) {
   const isAlltime = currentPool === "alltime";
-  const pool = (datasets[sport]?.players || []).filter(p => isAlltime
+  const players = datasets[sport]?.players || [];
+  const override = DAILY_OVERRIDES[`${todayET()}|${sport}|${isAlltime ? "alltime" : "active"}`];
+  if (override) {
+    const hit = players.find((p) => normalize(p.full_name) === normalize(override));
+    if (hit) return hit;
+  }
+  const pool = players.filter(p => isAlltime
     ? (!p.is_active && p._alltimeEligible)
     : (p.is_active && p._activeEligible));
   if (!pool.length) return null;
@@ -621,13 +689,13 @@ function getDailyRevealOrder(player, sport) {
 // Reorder revealed seasons so each successive reveal introduces a team the
 // player hasn't shown yet — so a 2nd wrong guess reveals a *different* team.
 // Falls back to the base order once every team has appeared.
-function diversifyRevealOrder(order, seasons) {
+function diversifyRevealOrder(order, seasons, initialUsed) {
   const teamsOf = (i) => {
     const t = seasons[i].team;
     return Array.isArray(t) ? t : [String(t)];
   };
   const result = [];
-  const used = new Set();
+  const used = new Set(initialUsed || []);
   const remaining = [...order];
   while (remaining.length) {
     let idx = remaining.findIndex((i) => teamsOf(i).some((t) => !used.has(t)));
@@ -637,6 +705,23 @@ function diversifyRevealOrder(order, seasons) {
     teamsOf(pick).forEach((t) => used.add(t));
   }
   return result;
+}
+
+// Team-filtered reveal order: reveal a season with the *selected* team first
+// (confirming the franchise they filtered on), then a different team next if
+// the player has one. Falls back to plain diversify if no season matches.
+function teamFirstRevealOrder(order, seasons, family) {
+  const teamsOf = (i) => {
+    const t = seasons[i].team;
+    return Array.isArray(t) ? t : [String(t)];
+  };
+  const pos = order.findIndex((i) => teamsOf(i).some((t) => family.has(t)));
+  if (pos === -1) return diversifyRevealOrder(order, seasons);
+  const first = order[pos];
+  const rest = order.filter((_, k) => k !== pos);
+  // Seed `used` with the whole selected family so the next reveal prefers a
+  // season whose team is *not* the one already selected.
+  return [first, ...diversifyRevealOrder(rest, seasons, new Set(family))];
 }
 
 // ── DOM refs ───────────────────────────────────────────────────────────────
@@ -987,9 +1072,12 @@ function startInfiniteGame() {
   const forced = new URLSearchParams(location.search).get("player");
   const forcedHit = forced && pool.find(p => normalize(p.full_name) === normalize(forced));
   current = forcedHit || pool[Math.floor(Math.random() * pool.length)];
-  revealOrder = diversifyRevealOrder(
-    seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9)),
-    current.seasons);
+  const baseOrder = seededShuffle([...Array(current.seasons.length).keys()], Math.floor(Math.random() * 1e9));
+  const family = (currentPool === "alltime" && teamFilter)
+    ? getTeamFamily(currentSport, teamFilter) : null;
+  revealOrder = family
+    ? teamFirstRevealOrder(baseOrder, current.seasons, family)
+    : diversifyRevealOrder(baseOrder, current.seasons);
   renderTable(current);
   input.focus();
 
@@ -1039,7 +1127,7 @@ function submitGuess() {
   const guess = normalize(raw);
   if (!guess) return;
 
-  const pool = getPool(currentSport);
+  const pool = getGuessPool(currentSport);
   if (!pool.some((p) => normalize(p.full_name) === guess)) return;
 
   hideSuggestions();
@@ -1092,7 +1180,7 @@ function submitGuess() {
 function getSuggestions(query) {
   const qWords = normalize(query).split(" ").filter(Boolean);
   if (!qWords.length) return [];
-  const pool = getPool(currentSport);
+  const pool = getGuessPool(currentSport);
   const seen = new Set();
   const matches = [];
   for (const p of pool) {
@@ -1170,11 +1258,26 @@ function updateDecadeRowVisibility() {
   if (!visible) {
     decadeCutoff = 0;
     teamFilter = "";
+    minPpg = 10;
     const dsel = document.getElementById("decade-filter");
     if (dsel) dsel.value = "0";
     const tsel = document.getElementById("team-filter");
     if (tsel) tsel.value = "";
+    const mpsel = document.getElementById("min-ppg-filter");
+    if (mpsel) mpsel.value = "10";
   }
+  updateMinPpgVisibility();
+}
+
+// The Min PPG curation dropdown applies to NBA All-Time (Infinite). It tunes
+// the per-season PPG threshold for both the whole-career pool (5+ seasons) and,
+// when a team is selected, the team-scoped pool (1+ season with that team).
+function updateMinPpgVisibility() {
+  const wrap = document.getElementById("min-ppg-wrap");
+  if (!wrap) return;
+  const show = currentSport === "nba" && currentMode === "infinite"
+    && currentPool === "alltime";
+  wrap.style.display = show ? "" : "none";
 }
 
 function populateTeamDropdown() {
@@ -1256,6 +1359,14 @@ document.getElementById("decade-filter").addEventListener("change", (e) => {
 
 document.getElementById("team-filter").addEventListener("change", (e) => {
   teamFilter = e.target.value || "";
+  updateMinPpgVisibility();
+  writeUrlState();
+  if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); }
+});
+
+document.getElementById("min-ppg-filter").addEventListener("change", (e) => {
+  const v = parseInt(e.target.value);
+  minPpg = [0, 5, 10, 15, 20].includes(v) ? v : 10;
   writeUrlState();
   if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); }
 });
@@ -1327,6 +1438,13 @@ document.getElementById("feedback-btn").addEventListener("click", () => {
   document.getElementById("feedback-sport").value = currentSport.toUpperCase();
   openModal("feedback-modal");
 });
+document.getElementById("banner-feedback-link").addEventListener("click", (e) => {
+  e.preventDefault();
+  document.getElementById("feedback-sport").value = currentSport.toUpperCase();
+  const typeSel = document.getElementById("feedback-type");
+  if (typeSel) typeSel.value = "suggestion";
+  openModal("feedback-modal");
+});
 document.querySelectorAll(".modal-close").forEach((btn) => btn.addEventListener("click", () => closeModal(btn.dataset.close)));
 document.querySelectorAll(".modal-overlay").forEach((overlay) => overlay.addEventListener("click", (e) => { if (e.target === overlay) closeModal(overlay.id); }));
 
@@ -1351,6 +1469,7 @@ document.getElementById("feedback-form").addEventListener("submit", async (e) =>
   if (u.pool) currentPool = u.pool;
   if (u.era) decadeCutoff = u.era;
   if (u.team) teamFilter = u.team;
+  if (u.minPpg != null) minPpg = u.minPpg;
   // Sync visible tab highlighting to match the initial state
   document.querySelectorAll(".sport-tab").forEach((el) =>
     el.classList.toggle("active", el.dataset.sport === currentSport));
@@ -1368,4 +1487,7 @@ updateRevealModeDropdown();
 // team dropdown is populated per-sport; if a team was in URL, reselect it
 const _tsel = document.getElementById("team-filter");
 if (_tsel && teamFilter) _tsel.value = teamFilter;
+const _mpsel = document.getElementById("min-ppg-filter");
+if (_mpsel) _mpsel.value = String(minPpg);
+updateMinPpgVisibility();
 loadAndStart();

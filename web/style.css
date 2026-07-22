@@ -33,6 +33,11 @@
   --shadow: rgba(0, 0, 0, 0.15);
   --shadow-soft: rgba(0, 0, 0, 0.08);
   --overlay: rgba(0, 0, 0, 0.45);
+  /* Pale per-sport accents (loosely echo the Sports-Reference sites) */
+  --sport-nba: #c46a1f;  /* orange */
+  --sport-nfl: #3d8a58;  /* green */
+  --sport-mlb: #b34a45;  /* red */
+  --sport-nhl: #3a76b8;  /* blue */
 }
 
 :root[data-theme="dark"] {
@@ -69,6 +74,11 @@
   --shadow: rgba(0, 0, 0, 0.5);
   --shadow-soft: rgba(0, 0, 0, 0.35);
   --overlay: rgba(0, 0, 0, 0.6);
+  /* Lighter pale per-sport accents for the dark card background */
+  --sport-nba: #e6a463;  /* orange */
+  --sport-nfl: #82c79a;  /* green */
+  --sport-mlb: #e69490;  /* red */
+  --sport-nhl: #86b6e6;  /* blue */
 }
 
 body {
@@ -254,6 +264,7 @@ h1 {
   display: flex;
   justify-content: center;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 14px;
   font-size: 14px;
@@ -930,4 +941,37 @@ tbody tr:nth-child(even) { background: var(--card-alt); }
   font-weight: bold;
   margin-top: 12px;
   display: none;
+}
+
+/* Per-sport colored labels in the "Who's eligible?" info list */
+.elig-sport.nba { color: var(--sport-nba); }
+.elig-sport.nfl { color: var(--sport-nfl); }
+.elig-sport.mlb { color: var(--sport-mlb); }
+.elig-sport.nhl { color: var(--sport-nhl); }
+
+/* ── Top suggestion banner ───────────────────────── */
+.top-banner {
+  margin: -24px -24px 20px;
+  padding: 8px 16px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+  letter-spacing: 0.01em;
+}
+
+.top-banner a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.top-banner a:hover { text-decoration: none; }
+
+@media (max-width: 480px) {
+  .top-banner { margin: -24px -24px 16px; padding: 7px 10px; font-size: 11px; white-space: nowrap; }
+  /* Keep the Era / Team / Min PPG controls compact so they wrap tidily */
+  .decade-row { gap: 6px; font-size: 13px; }
+  .decade-row select { padding: 4px 7px; font-size: 13px; }
 }

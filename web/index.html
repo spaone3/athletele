@@ -73,6 +73,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="top-banner">Want a new feature? <a href="#" id="banner-feedback-link">Use this link</a> to submit it.</div>
 <div class="container">
   <div class="header">
     <div class="header-icons header-icons-left">
@@ -124,6 +125,16 @@
     <select id="team-filter">
       <option value="">All teams</option>
     </select>
+    <span id="min-ppg-wrap" style="display:none">
+      <label for="min-ppg-filter">Min PPG szn:</label>
+      <select id="min-ppg-filter">
+        <option value="0">0</option>
+        <option value="5">5</option>
+        <option value="10" selected>10</option>
+        <option value="15">15</option>
+        <option value="20">20</option>
+      </select>
+    </span>
   </div>
 
   <div class="streak-display-wrap"><div class="streak-display" id="streak-display"></div></div>
@@ -187,19 +198,23 @@
       <li>In <strong>Infinite</strong> mode, keep guessing and build your streak.</li>
     </ul> -->
     <h3 class="info-subhead">Who's eligible?</h3>
-    <p><strong>Active players</strong></p>
+    <p><strong>Active pool</strong> — currently-rostered players who have hit:</p>
     <ul>
-      <li><strong>NBA</strong> — at least one season averaging <strong>8+ PPG</strong>.</li>
-      <li><strong>NFL</strong> — at least one season with <strong>400+ passing, rushing, or receiving yards</strong>.</li>
-      <li><strong>MLB</strong> — hitters need at least one season with <strong>120+ games</strong>; pitchers need <strong>20+ games</strong>.</li>
-      <li><strong>NHL</strong> — skaters need at least one season with <strong>20+ points</strong>; goalies need <strong>15+ games</strong>.</li>
+      <li><strong class="elig-sport nba">NBA</strong> — a season averaging <strong>8+ PPG</strong>.</li>
+      <li><strong class="elig-sport nfl">NFL</strong> — a season with <strong>400+ passing, rushing, or receiving yards</strong>.</li>
+      <li><strong class="elig-sport mlb">MLB</strong> — hitters: <strong>2 seasons of 300+ at-bats</strong>; pitchers: <strong>2 seasons of 125+ innings</strong>.</li>
+      <li><strong class="elig-sport nhl">NHL</strong> — skaters: a <strong>20+ point</strong> season; goalies: a <strong>15+ game</strong> season.</li>
     </ul>
-    <p><strong>All-Time players (retired)</strong> Active players in the all time pool follow the active player requirements above</p>
+    <p><strong>All-Time pool</strong> — every player, active or retired, is held to the same career bar:</p>
     <ul>
-      <li><strong>NBA</strong> — <strong>3+ seasons averaging 10+ PPG</strong>.</li>
-      <li><strong>NFL</strong> — <strong>7,500+ career passing yards</strong>, or <strong>5,000+ career rushing + receiving yards</strong>.</li>
-      <li><strong>MLB</strong> — hitters need <strong>500+ career games</strong>; pitchers need <strong>200+ career games or 500+ career innings</strong>.</li>
-      <li><strong>NHL</strong> — skaters need <strong>300+ career games or 200+ career points</strong>; goalies need <strong>100+ career games or 40+ career wins</strong>.</li>
+      <li><strong class="elig-sport nba">NBA</strong> — <strong>5+ seasons</strong> averaging at least <strong>10 PPG</strong></li>
+      <li><strong class="elig-sport nfl">NFL</strong> — <strong>7,500+ career passing yards</strong>, or <strong>4,000+ career rushing + receiving yards</strong>.</li>
+      <li><strong class="elig-sport mlb">MLB</strong> — hitters: <strong>500+ career games</strong>; pitchers: <strong>200+ career games or 500+ career innings</strong>.</li>
+      <li><strong class="elig-sport nhl">NHL</strong> — skaters: <strong>300+ career games or 200+ career points</strong>; goalies: <strong>100+ career games or 40+ career wins</strong>.</li>
+    </ul>
+    <p><strong>All-Time with a team selected</strong> — thresholds use only that franchise's seasons:</p>
+    <ul>
+      <li><strong>To be the mystery player</strong> — <strong class="elig-sport nba">NBA</strong> needs <strong>1+ season</strong> hitting the <strong>Min PPG szn</strong> value with that team </li>
     </ul>
     <p><button type="button" class="link-btn" id="info-feedback-link">Report an issue / Make a suggestion</button></p>
   </div>
@@ -238,7 +253,8 @@
     <h2>Report an Issue / Make a Suggestion</h2>
     <form class="feedback-form" id="feedback-form" action="https://formspree.io/f/maqgzjzy" method="POST">
       <label>Issue type
-        <select name="type">
+        <select name="type" id="feedback-type">
+          <option value="suggestion">Suggestion / feature request</option>
           <option value="wrong-stats">Wrong / missing stats</option>
           <option value="wrong-player">Wrong player info</option>
           <option value="bug">Bug or broken feature</option>
