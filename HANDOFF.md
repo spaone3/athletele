@@ -142,7 +142,7 @@ Currently pinned: **2026-07-21** (all 8 slots, matching what was live pre-deploy
 
 `DAILY_SEED_VERSION` (currently 3) salts the seed — bump it to re-roll every daily.
 
-## ⚠️ Current state — multiplayer is LIVE; a few polish changes are uncommitted
+## ⚠️ Current state — multiplayer is LIVE and fully committed
 
 Head-to-head multiplayer is **deployed and working on athletele.com** — the core
 (`web/h2h.js`, `web/h2h.css`, `api/ably-token.js`, `api/h2h-state.js`,
@@ -150,22 +150,23 @@ Head-to-head multiplayer is **deployed and working on athletele.com** — the co
 committed and pushed on `main` (auto-deploys). Public lobbies and the metrics
 endpoint are live.
 
-**Uncommitted at handoff** (5 files, this-session work — run `git status`):
-1. **Clickable wordmark** (`#site-title` in index.html + handler in h2h.js + CSS).
-2. **A preview-testing bugfix in `lib/h2h.js`**: `channelName()` was committed as
-   `athletele:h2h${envTag()}:${code}`. On production `envTag()` is empty so it
-   works, but on a **preview/branch deployment** it produces a namespaced channel
-   the browser doesn't match → Ably denies the token (error 40160) and lobbies
-   can't open. The uncommitted fix reverts `channelName` to the un-namespaced
-   form. **Commit this before trying to test multiplayer on a preview branch**,
-   or preview lobbies will fail to connect.
+As of **`df35490`** the working tree is **clean**. The clickable wordmark, the
+`channelName()` preview fix, and a mobile/reload bug-fix pass are all committed.
+That pass is documented in *Reload survival*, *Match screen furniture*,
+*Two mobile rules worth not re-learning*, and the button notes under
+*Head-to-head*.
+
+`lib/h2h.js` `channelName()` is deliberately **un-namespaced** — see *Environment
+namespacing*. Re-adding `envTag()` to it breaks preview lobbies with Ably error
+40160, because the browser builds the same string and can't know `VERCEL_ENV`.
 
 Two action items whenever you next deploy:
-- Set **`METRICS_KEY`** in Vercel (Production) to read usage stats — until then
-  `GET /api/h2h-metrics` 404s (writes/counting still work).
-- The banner says "Multiplayer battles release July 24th"; today's pins run
-  through 2026-07-23 (see Daily player pinning) — pin ahead before any deploy
-  that could shift the daily pool.
+- Set **`METRICS_KEY`** in Vercel (Production) to read usage stats over HTTP —
+  until then `GET /api/h2h-metrics` 404s (writes/counting still work). You can
+  read the counters **with no deploy at all** straight from Redis — see
+  *Usage metrics*.
+- Daily pins run through 2026-07-23 (see *Daily player pinning*) — pin ahead
+  before any deploy that could shift the daily pool.
 
 Verification harnesses live in the scratchpad (NOT committed): `golden.js`
 (proves pools/dailies unchanged), `timing.js`, `reveal.js`, `snapshot.js`,
@@ -184,6 +185,20 @@ reads "Multiplayer Battle" from the daily game and flips to a plain
 It's a **view swap inside index.html** (`#solo-view` / `#h2h-view`), not a
 separate page — a real navigation would re-download the sport's JSON (up to 32MB
 for MLB).
+
+**The entry label is markup, not text.** `syncHeaderButton` writes
+`Multiplayer<span class="mp-battle"> Batt<span class="mp-le">le</span></span>`
+for the entry state (and plain `"Singleplayer"` text on the way out), because two
+things ride on the structure:
+- **Mobile drops " Battle".** At ≤480px `.mp-battle` is `display:none`, so the
+  pill reads just "Multiplayer" — at full width it grew past the centred wordmark
+  and covered the "At" in *Athletele*.
+- **It echoes the wordmark.** The word is `--accent-solid` (deep red) and the
+  "le" is white on dark / **black on light** — plain white washed out on the gold
+  pill in the light theme.
+
+Because the label is `innerHTML`, anything that resets it with `textContent`
+silently drops the mobile-collapse span and the colouring.
 
 **The centred wordmark is a button** (`#site-title`). Clicking it goes "home for
 where you are": from any multiplayer sub-screen back to the multiplayer start
@@ -234,6 +249,24 @@ the match reveals the answer, counts down, and closes the lobby.
 
 `revealsDueAt()` and `isRapid()` exist as named functions so the schedule can be
 tested without running a live 60-second round.
+
+### Match screen furniture
+- **Spec line** (`#h2h-game-specs`, `renderGameSpecs()`) restates the match
+  parameters — sport · pool · era/team/Min PPG · first-to · cooldown — on the live
+  screen, so nobody has to remember what the host set. It's fixed for a whole
+  match, so it's written at `onMatchStart`, `onRoundStart` and on resume rather
+  than every tick.
+- **Guess feed** (`#h2h-feed`) puts the **newest guess on top**. It used to be
+  `flex-direction: column-reverse` + `appendChild`, which *placed* the newest at
+  the visual top but left the scroll pinned to the oldest entries — players had to
+  scroll up to see live guesses. It's now a plain `column`, newest
+  **prepended**, with `feed.scrollTop = 0` after each insert. The 30-item cap
+  therefore drops `lastChild` (the oldest), not `firstChild`.
+- **Two exits on the result screen** (`.h2h-exit-row`): **← Multiplayer menu**
+  (`#h2h-result-home` — `closeH2H()` then `openH2H("home")`, so you stay in
+  multiplayer) and **Back to the daily game** (`data-h2h-exit`). Previously only
+  the latter existed, so lining up another match meant leaving multiplayer
+  entirely and coming back in.
 
 ### Reveal order (`h2hRevealOrder`)
 Stricter than the daily game's:
@@ -308,6 +341,41 @@ client fetches the snapshot and, if a match is in progress, reconstructs
 `startedAt` from the remaining time and resumes mid-round with its score intact.
 Every snapshot call swallows its errors: **a live match never depends on Redis.**
 
+### Reload survival (the session, not the match)
+The Redis snapshot restores **the match**. It cannot restore **who you were** —
+and that was the bug: a reload fell through `handleHash`'s invite path and
+re-entered via `enterLobby(code, false)`, i.e. as an ordinary joiner with a brand
+new `joinedAt`. A host who refreshed came back **demoted, and a solo host left a
+dead, hostless lobby behind**; mid-match it also reshuffled the engine election.
+
+`sessionStorage["athletele_h2h_session"]` now holds
+`{ code, isHost, joinedAt, name, settings }`. **sessionStorage, not localStorage,
+on purpose:** it survives a reload but dies with the tab, which is exactly the
+lifetime of "I'm still in this lobby."
+
+- Written on `enterLobby` success, when a host edits settings (`settingsChanged`),
+  and at `onMatchStart`; cleared by `closeH2H`.
+- `handleHash` checks it **before** the invite flow. If the saved code matches the
+  URL code it re-enters with `enterLobby(code, sess.isHost, { joinedAt, settings })`.
+- Preserving `joinedAt` is what keeps the **engine election** stable — the engine
+  is the earliest-joined member, so a fresh timestamp would have sent a returning
+  host to the back of the roster.
+- `settings` is restored for a host (they lived on the host's presence payload,
+  which the reload destroyed) and `applySettingsToControls()` pushes them back
+  onto the chips, sliders and selects so editing resumes from real values.
+- A resume does **not** re-fire `lobby_created` / `lobby_joined`, so a refresh
+  can't inflate the counters.
+- The resume lands on the **lobby screen showing "Reconnecting…"** rather than
+  flashing the multiplayer home screen first.
+
+If sessionStorage is unavailable the helpers swallow it, `loadSession()` returns
+null, and you simply get the old invite-join behaviour back.
+
+**It takes ~3s**, almost all of it re-downloading the sport's JSON — a reload
+drops the dataset from memory and a mid-match resume can't render the table
+without it. Fixing that means caching the dataset locally (see Known open items),
+not tuning the reconnect.
+
 ### Usage metrics
 `api/h2h-metrics.js` keeps **aggregate counters**, not a per-event log — a log
 would grow unbounded and cost a write per round, while the only questions worth
@@ -324,6 +392,16 @@ secret: `GET /api/h2h-metrics?key=<secret>` returns `{ totals, daily }`. If
 `METRICS_KEY` is unset the read endpoint 404s (writes still work). To view stats:
 set `METRICS_KEY` in Vercel (Production) to any long random string, then
 `curl "https://athletele.com/api/h2h-metrics?key=<secret>"`.
+
+**Reading with no deploy at all.** The counters are just Redis hashes, so with the
+production `REDIS_URL` in `.env.local` you can read them straight from your
+machine — no `METRICS_KEY`, no redeploy. The keys are
+`athletele:h2h:metrics:total` and `athletele:h2h:metrics:YYYY-MM-DD`.
+
+⚠️ **Production keys carry no env tag.** A local script must build those strings
+literally (or set `VERCEL_ENV=production` first) — calling `metricsKey()` from a
+dev machine returns the `:development` namespace and will read back empty. Same
+trap applies to `directoryKey()` and `lobbyKey()`.
 
 ### Environment namespacing (preview vs production)
 Preview deployments share the same Redis and Ably as production. `lib/h2h.js`
@@ -361,6 +439,23 @@ because pool selection takes an explicit config — `getPool(sport, cfg)`,
 - Info modal documents eligibility; sport labels are colored per-sport via `--sport-{nba,nfl,mlb,nhl}` (theme-aware) and the `.elig-sport` classes.
 - `.decade-row` uses `flex-wrap: wrap` so Era / Team / Min PPG don't overflow on mobile.
 
+### Two mobile rules worth not re-learning
+
+**Any text input must be ≥16px or iOS zooms the whole page on focus.**
+`#guess-input` always was; `#h2h-guess-input` had **no** font-size rule, so it
+took the ~13px UA default and Safari zoomed hard every time you tapped it in a
+match — and it rendered as a plain white box that ignored the theme in both
+modes. It now mirrors the solo input (themed `--input-bg` / `--input-border`,
+16px). Its `padding: 6px 12px` is deliberately 2px under the button's `8px` to
+offset its 1px border, so it lands the same height as `#h2h-guess-btn`.
+
+**Don't autofocus the guess input on touch devices.** `startGame()` re-runs on
+every sport / mode / pool switch, and its `input.focus()` forced the on-screen
+keyboard up and scroll-jumped the page — which players reported as "the textbox
+appears randomly when I switch tabs". `focusInputAtStart()` no-ops when
+`matchMedia("(pointer: coarse)")` matches. The **mid-game** refocus after a wrong
+guess still fires unconditionally, because there you're already typing.
+
 ## Gotcha: a missing element used to take down the whole game
 
 Listener registrations run at the **top level** of `app.js`, so
@@ -394,8 +489,31 @@ console and carries on instead of throwing.
 - H2H metrics are anonymous aggregate counts only (no per-user tracking, no log
   of individual games) — enough to answer "is it being used / are matches
   finished", not "who played what".
+- H2H: a mid-match reload takes **~3s** to land back in the round, almost all of
+  it re-downloading the sport JSON (a reload drops the dataset from memory and the
+  table can't render without it). The real fix is caching the dataset in the Cache
+  API / IndexedDB, which needs cache-versioning so a `fetch_*.py` rebuild
+  invalidates it — deliberately not done yet.
 - `.claude/launch.json` has two dev servers: `athletele-web` (python http.server
   on :8123, static only — the `api/` functions don't run) and `athletele-api`
   (`vercel dev` on :3000, runs the functions). Use `athletele-api` for anything
   touching multiplayer. Static files cache hard under `vercel dev` — hard-refresh
   (Ctrl+Shift+R) or `fetch(url,{cache:'reload'})` after editing `h2h.js`/`.css`.
+
+## ⚠️ Testing multiplayer locally needs two separate storage contexts
+
+Two tabs **in the same browser share `localStorage["athletele_h2h_id"]`**, so both
+players present the *same* Ably `clientId`. `refreshRoster` dedupes members by
+clientId, so the roster collapses to a single row — which looks exactly like
+"I joined and the host isn't there" / "it kicked the host". It's a testing
+artifact, not a bug.
+
+Use a **normal window + an incognito window**, two different browsers, or two
+physical devices. Same applies to the reload tests, since the whole point is that
+each context keeps its own identity.
+
+Whether a localhost lobby is joinable from athletele.com depends **only on the
+Ably app**, not Redis — the live match rides the Ably channel, and `channelName()`
+is not env-namespaced. Same Ably key as production ⇒ you can join by typing the
+code (the *public directory* is namespaced, so it won't be listed). A separate
+local Ably app ⇒ no cross-play at all, which is what `.env.example` recommends.
