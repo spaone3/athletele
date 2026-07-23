@@ -421,18 +421,20 @@ function playNote(freq, when, dur, type = "triangle", peak = 0.18) {
 }
 
 // Rising major arpeggio (C5–E5–G5–C6) — bright and celebratory.
-function playWinSound() {
+// `vol` scales the level: head-to-head plays these often enough that it wants
+// them softer, while the daily game keeps its original loudness (vol = 1).
+function playWinSound(vol = 1) {
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
-    playNote(f, i * 0.09, 0.28, "triangle", 0.2)
+    playNote(f, i * 0.09, 0.28, "triangle", 0.2 * vol)
   );
 }
 
 // Gentle descending three-note phrase — soft and friendly, a "nice try"
 // rather than a buzzer. Smooth triangle waveform, low volume.
-function playLoseSound() {
-  playNote(440.0, 0,    0.26, "triangle", 0.14); // A4
-  playNote(392.0, 0.15, 0.30, "triangle", 0.14); // G4
-  playNote(329.63, 0.3, 0.5,  "triangle", 0.13); // E4
+function playLoseSound(vol = 1) {
+  playNote(440.0, 0,    0.26, "triangle", 0.14 * vol); // A4
+  playNote(392.0, 0.15, 0.30, "triangle", 0.14 * vol); // G4
+  playNote(329.63, 0.3, 0.5,  "triangle", 0.13 * vol); // E4
 }
 
 // ── Persistence ────────────────────────────────────────────────────────────
@@ -1004,18 +1006,37 @@ function withPositionColumn(columns) {
   return out;
 }
 
-function renderTable(player) {
-  const data = datasets[currentSport];
+// Everything renderTable needs that isn't the player: where to draw, which rows
+// are revealed, and how. Defaults to the single-player view's live state so
+// existing callers are unchanged; a head-to-head match passes its own so both
+// tables can be on screen with independent reveals.
+function soloTableView() {
+  return {
+    sport: currentSport,
+    head: statsHead,
+    body: statsBody,
+    revealed: revealedIndices,
+    late: lateRevealedIndices,
+    over: gameOver,
+    showTeams: revealTeamsCheckbox.checked,
+    revealMode: revealMode,
+    showPositions: displayPositionsCheckbox.checked,
+  };
+}
+
+function renderTable(player, view) {
+  view = view || soloTableView();
+  const data = datasets[view.sport];
   let columns = data.columns[player.stat_type] || data.columns.default;
-  if (currentSport === "nfl") columns = orderNflColumns(columns, player);
-  if (currentSport === "mlb" && displayPositionsCheckbox.checked) columns = withPositionColumn(columns);
+  if (view.sport === "nfl") columns = orderNflColumns(columns, player);
+  if (view.sport === "mlb" && view.showPositions) columns = withPositionColumn(columns);
 
   const tr = document.createElement("tr");
   tr.innerHTML = columns.map((c) => `<th>${c.label}</th>`).join("");
-  statsHead.innerHTML = "";
-  statsHead.appendChild(tr);
+  view.head.innerHTML = "";
+  view.head.appendChild(tr);
 
-  statsBody.innerHTML = "";
+  view.body.innerHTML = "";
   for (let i = 0; i < player.seasons.length; i++) {
     const s = player.seasons[i];
     const row = document.createElement("tr");
@@ -1024,35 +1045,35 @@ function renderTable(player) {
         const raw = s[c.key];
         const teamVal = Array.isArray(raw) ? raw : (fmtValue(raw) || "—");
         const year = seasonStartYear(s);
-        const isRevealed = revealedIndices.has(i);
-        const isLate = lateRevealedIndices.has(i);
+        const isRevealed = view.revealed.has(i);
+        const isLate = view.late.has(i);
         // Game over: always show the real teams, unblurred (regardless of mode).
-        if (gameOver) {
+        if (view.over) {
           if (isRevealed || isLate) {
             const cls = isLate ? "team-late" : "team-revealed";
-            return `<td class="${cls}">${teamCellContent(teamVal, currentSport, year)}</td>`;
+            return `<td class="${cls}">${teamCellContent(teamVal, view.sport, year)}</td>`;
           }
           return `<td class="team-hidden">???</td>`;
         }
         // Mid-game revealed cell.
         if (isRevealed) {
-          if (revealTeamsCheckbox.checked) {
-            const inner = revealMode === "conference"
-              ? confCellContent(teamVal, currentSport, year)
-              : teamCellContent(teamVal, currentSport, year);
+          if (view.showTeams) {
+            const inner = view.revealMode === "conference"
+              ? confCellContent(teamVal, view.sport, year)
+              : teamCellContent(teamVal, view.sport, year);
             return `<td class="team-revealed">${inner}</td>`;
           }
           // Hidden: uniform blurred league logo — leaks nothing about the team.
-          return `<td class="team-revealed team-cell-blurred">${leagueLogoPlaceholder(currentSport)}</td>`;
+          return `<td class="team-revealed team-cell-blurred">${leagueLogoPlaceholder(view.sport)}</td>`;
         }
         return `<td class="team-hidden">???</td>`;
       }
       // Position unlocks on the same reveals as the team column.
       if (c.key === "pos") {
         const val = fmtValue(s.pos) || "—";
-        const isRevealed = revealedIndices.has(i);
-        const isLate = lateRevealedIndices.has(i);
-        if (gameOver) {
+        const isRevealed = view.revealed.has(i);
+        const isLate = view.late.has(i);
+        if (view.over) {
           if (isRevealed || isLate) {
             return `<td class="${isLate ? "team-late" : "team-revealed"}">${val}</td>`;
           }
@@ -1061,14 +1082,14 @@ function renderTable(player) {
         if (isRevealed) return `<td class="team-revealed">${val}</td>`;
         return `<td class="team-hidden">???</td>`;
       }
-      if (c.key === "season" && currentSport === "nhl") {
+      if (c.key === "season" && view.sport === "nhl") {
         const str = String(s[c.key] ?? "");
         return `<td>${str.length === 8 ? `${str.slice(0, 4)}-${str.slice(6, 8)}` : str}</td>`;
       }
       const isPct = c.label.endsWith("%");
       return `<td>${fmtValue(s[c.key], isPct)}</td>`;
     }).join("");
-    statsBody.appendChild(row);
+    view.body.appendChild(row);
   }
 }
 
@@ -1409,31 +1430,66 @@ function populateTeamDropdown() {
   sel.value = teamFilter || "";
 }
 
-function loadAndStart(attempt = 0) {
+// Fetch + prepare one sport's dataset, at most once. Concurrent callers share
+// the in-flight request, so a head-to-head lobby joining on the same sport the
+// daily game is already loading doesn't pull the file (up to 32MB) twice.
+const _datasetPromises = {};
+function ensureDataset(sport) {
+  if (datasets[sport]) return Promise.resolve(datasets[sport]);
+  if (_datasetPromises[sport]) return _datasetPromises[sport];
+  const attempt = (n) =>
+    // Cache-bust: reload the JSON whenever the server has a newer copy.
+    fetch(SPORT_FILES[sport], { cache: "no-cache" })
+      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then((data) => {
+        preprocess(sport, data);
+        computeEligibility(sport, data);
+        datasets[sport] = data;
+        return data;
+      })
+      .catch((err) => {
+        // Flaky connection or interrupted transfer — retry with backoff (max 3).
+        if (n < 3) {
+          return new Promise((res) => setTimeout(res, 1000 * (n + 1))).then(() => attempt(n + 1));
+        }
+        delete _datasetPromises[sport]; // let a later attempt start clean
+        throw err;
+      });
+  _datasetPromises[sport] = attempt(0);
+  return _datasetPromises[sport];
+}
+
+function loadAndStart() {
   if (datasets[currentSport]) {
     startGame();
     return;
   }
   const sport = currentSport;
-  // Cache-bust: reload the JSON whenever the server has a newer copy.
-  fetch(SPORT_FILES[sport], { cache: "no-cache" })
-    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-    .then((data) => {
-      preprocess(sport, data);
-      computeEligibility(sport, data);
-      datasets[sport] = data;
-      if (sport === currentSport) startGame();
-    })
-    .catch(() => {
-      // Flaky connection or interrupted transfer — retry with backoff (max 3).
-      if (attempt < 3 && sport === currentSport) {
-        setTimeout(() => loadAndStart(attempt + 1), 1000 * (attempt + 1));
-      }
-    });
+  ensureDataset(sport)
+    .then(() => { if (sport === currentSport) startGame(); })
+    .catch(() => {});
 }
 
 // ── Event listeners ────────────────────────────────────────────────────────
-document.getElementById("guess-btn").addEventListener("click", submitGuess);
+// Bind a handler by element id, tolerating a missing element.
+//
+// These registrations run at the top level of the script, so a bare
+// getElementById(...).addEventListener() on an element that no longer exists
+// throws and aborts the REST of the file — including the loadAndStart() call at
+// the bottom, which leaves the page rendered but empty with no data. That is
+// exactly what happened when the top banner (and its #banner-feedback-link) was
+// commented out. Warn loudly in the console, but never take the game down over
+// a piece of optional chrome.
+function on(id, event, handler, opts) {
+  const el = document.getElementById(id);
+  if (!el) {
+    console.warn("[athletele] no #" + id + " in the DOM — skipping its " + event + " handler");
+    return null;
+  }
+  el.addEventListener(event, handler, opts);
+  return el;
+}
+on("guess-btn", "click", submitGuess);
 newPlayerBtn.addEventListener("click", () => { if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); } });
 
 input.addEventListener("input", () => { if (!gameOver) renderSuggestions(getSuggestions(input.value)); });
@@ -1465,20 +1521,20 @@ document.querySelectorAll("[data-pool]").forEach((el) => {
   });
 });
 
-document.getElementById("decade-filter").addEventListener("change", (e) => {
+on("decade-filter", "change", (e) => {
   decadeCutoff = parseInt(e.target.value) || 0;
   writeUrlState();
   if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); }
 });
 
-document.getElementById("team-filter").addEventListener("change", (e) => {
+on("team-filter", "change", (e) => {
   teamFilter = e.target.value || "";
   updateMinPpgVisibility();
   writeUrlState();
   if (currentMode === "infinite") { resetGameUI(); startInfiniteGame(); renderStreaks(); }
 });
 
-document.getElementById("min-ppg-filter").addEventListener("change", (e) => {
+on("min-ppg-filter", "change", (e) => {
   const v = parseInt(e.target.value);
   minPpg = [0, 5, 10, 15, 20].includes(v) ? v : 10;
   writeUrlState();
@@ -1507,15 +1563,15 @@ themeBtn.addEventListener("click", () => {
 
 updateThemeBtn();
 
-document.getElementById("info-btn").addEventListener("click", () => openModal("info-modal"));
-document.getElementById("info-feedback-link").addEventListener("click", () => {
+on("info-btn", "click", () => openModal("info-modal"));
+on("info-feedback-link", "click", () => {
   closeModal("info-modal");
   document.getElementById("feedback-sport").value = currentSport.toUpperCase();
   openModal("feedback-modal");
 });
 let statsSport = "nba";
 let statsPool = "active";
-document.getElementById("stats-btn").addEventListener("click", () => { statsSport = currentSport; statsPool = currentPool; renderStatsModal(); openModal("stats-modal"); });
+on("stats-btn", "click", () => { statsSport = currentSport; statsPool = currentPool; renderStatsModal(); openModal("stats-modal"); });
 document.querySelectorAll("[data-stats-sport]").forEach((el) => {
   el.addEventListener("click", () => { statsSport = el.dataset.statsSport; renderStatsModal(); });
 });
@@ -1548,11 +1604,11 @@ function renderStatsModal() {
     cell(rate(inf.wins, inf.losses), "Win %") +
     cell(iStreak.bestStreak || 0, "Best Streak");
 }
-document.getElementById("feedback-btn").addEventListener("click", () => {
+on("feedback-btn", "click", () => {
   document.getElementById("feedback-sport").value = currentSport.toUpperCase();
   openModal("feedback-modal");
 });
-document.getElementById("banner-feedback-link").addEventListener("click", (e) => {
+on("banner-feedback-link", "click", (e) => {
   e.preventDefault();
   document.getElementById("feedback-sport").value = currentSport.toUpperCase();
   const typeSel = document.getElementById("feedback-type");
@@ -1562,7 +1618,7 @@ document.getElementById("banner-feedback-link").addEventListener("click", (e) =>
 document.querySelectorAll(".modal-close").forEach((btn) => btn.addEventListener("click", () => closeModal(btn.dataset.close)));
 document.querySelectorAll(".modal-overlay").forEach((overlay) => overlay.addEventListener("click", (e) => { if (e.target === overlay) closeModal(overlay.id); }));
 
-document.getElementById("feedback-form").addEventListener("submit", async (e) => {
+on("feedback-form", "submit", async (e) => {
   e.preventDefault();
   const form = e.target;
   try {
