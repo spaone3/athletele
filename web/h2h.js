@@ -154,7 +154,8 @@
   function openH2H(initialScreen) {
     soloView.hidden = true;
     h2hView.hidden = false;
-    $("h2h-name").value = savedName();
+    const saved = savedName();
+    $("h2h-name").value = saved || "player";
     // Opening from the header button is always a fresh start, never an invite.
     if (!location.hash.match(/^#play\/[A-Za-z0-9]{1,5}$/)) setInviteMode(null);
     showScreen(initialScreen || "home");
