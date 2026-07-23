@@ -31,11 +31,16 @@ const DAILY_OVERRIDES = {
   "2026-07-22|nhl|active": "Dmitri Voronkov",
   "2026-07-22|nhl|alltime": "Devante Smith-Pelly",
 
+  // 2026-07-23: all 8 slots pinned ahead of the head-to-head build, so further
+  // changes to app.js can't shift tomorrow's answers mid-puzzle.
   "2026-07-23|nba|alltime": "Stephon Marbury",
   "2026-07-23|nba|active": "Payton Pritchard",
   "2026-07-23|nfl|active": "Justin Fields",
   "2026-07-23|mlb|alltime": "Mark Teixeira",
-
+  "2026-07-23|mlb|active": "Kyle Tucker",
+  "2026-07-23|nfl|alltime": "Harold Carmichael",
+  "2026-07-23|nhl|active": "Dmitry Kulikov",
+  "2026-07-23|nhl|alltime": "Dick Duff",
 };
 
 // ── Team logo banks (grouped by conference → division; each conference = 1 row) ──
@@ -543,8 +548,11 @@ const ELIGIBILITY = {
   // the team is guessable" (no statistical threshold).
   alltimeTeam: {
     // Threshold is user-curated via the Min PPG dropdown (default 10; 0 lets
-    // anyone who played for the team be the answer).
-    nba: (st, seasons) => seasons.filter((s) => (s.pts || 0) >= minPpg).length >= 1,
+    // anyone who played for the team be the answer). Takes minPpg explicitly so
+    // a head-to-head lobby can evaluate a different value than the one the
+    // single-player view currently has selected.
+    nba: (st, seasons, minPpgVal) =>
+      seasons.filter((s) => (s.pts || 0) >= minPpgVal).length >= 1,
   },
 };
 
@@ -583,12 +591,13 @@ function seasonsForTeamFamily(p, family) {
 //   • others — the full career bar applied to only that team's seasons.
 // Active/retired status is irrelevant here. (Valid *guesses* are broader — see
 // getGuessPool.)
-function teamScopedEligible(sport, p, family) {
+function teamScopedEligible(sport, p, family, cfg) {
+  cfg = cfg || currentCfg();
   const seasons = seasonsForTeamFamily(p, family);
   if (!seasons.length) return false;
   if (sport === "nfl") return p._alltimeEligible;
   const teamFn = ELIGIBILITY.alltimeTeam[sport] || ELIGIBILITY.alltime[sport];
-  return teamFn ? teamFn(p.stat_type, seasons) : true;
+  return teamFn ? teamFn(p.stat_type, seasons, cfg.minPpg) : true;
 }
 
 // Collapse per-team split rows within a season into a single row that carries
@@ -643,16 +652,36 @@ function getTeamFamily(sport, abbr) {
   return family;
 }
 
+// ── Pool configuration ─────────────────────────────────────────────────────
+// Pool selection used to read the module-level globals directly, which meant
+// only one set of filters could exist at a time. Every pool function now takes
+// an explicit config so a head-to-head lobby can evaluate its host's parameters
+// without disturbing the single-player view running beside it.
+//
+// Shape: { sport, mode, pool, era, team, minPpg }. Omitting the argument falls
+// back to the live single-player selection, so existing call sites are unchanged.
+function currentCfg() {
+  return {
+    sport: currentSport,
+    mode: currentMode,
+    pool: currentPool,
+    era: decadeCutoff,
+    team: teamFilter,
+    minPpg: minPpg,
+  };
+}
+
 // Filters must be satisfied by the SAME season: a Celtics-in-2010s pick means a
 // Celtics season that's ALSO 2010+, not "any Celtics season" AND "any 2010+ season".
-function passesEraTeamFilter(p) {
-  const active = currentMode === "infinite" && currentPool === "alltime";
-  const applyDecade = active && decadeCutoff;
-  const applyTeam = active && teamFilter;
+function passesEraTeamFilter(p, cfg) {
+  cfg = cfg || currentCfg();
+  const active = cfg.mode === "infinite" && cfg.pool === "alltime";
+  const applyDecade = active && cfg.era;
+  const applyTeam = active && cfg.team;
   if (!applyDecade && !applyTeam) return true;
-  const family = applyTeam ? getTeamFamily(currentSport, teamFilter) : null;
+  const family = applyTeam ? getTeamFamily(cfg.sport, cfg.team) : null;
   return p.seasons.some((s) => {
-    if (applyDecade && seasonStartYear(s) < decadeCutoff) return false;
+    if (applyDecade && seasonStartYear(s) < cfg.era) return false;
     if (applyTeam) {
       const teams = Array.isArray(s.team) ? s.team : [s.team];
       if (!teams.some((t) => family && family.has(t))) return false;
@@ -665,25 +694,27 @@ function passesEraTeamFilter(p) {
 // All-Time SOLUTION eligibility with no team selected. NBA reads the live
 // Min PPG dropdown (5+ seasons averaging at least that PPG); other sports use
 // the precomputed career flag.
-function alltimeSolutionEligible(sport, p) {
+function alltimeSolutionEligible(sport, p, cfg) {
+  cfg = cfg || currentCfg();
   if (sport === "nba") {
-    return p.seasons.filter((s) => (s.pts || 0) >= minPpg).length >= 5;
+    return p.seasons.filter((s) => (s.pts || 0) >= cfg.minPpg).length >= 5;
   }
   return p._alltimeEligible;
 }
 
-function getPool(sport) {
+function getPool(sport, cfg) {
+  cfg = cfg || currentCfg();
   const all = datasets[sport]?.players || [];
-  const wantActive = currentPool === "active";
+  const wantActive = cfg.pool === "active";
   // With a team selected (Infinite → All-Time), thresholds are computed from
   // that franchise's seasons only — not the player's whole career.
-  const family = (!wantActive && currentMode === "infinite" && teamFilter)
-    ? getTeamFamily(sport, teamFilter) : null;
+  const family = (!wantActive && cfg.mode === "infinite" && cfg.team)
+    ? getTeamFamily(sport, cfg.team) : null;
   return all.filter((p) => {
     const baseOk = wantActive
       ? p.is_active && p._activeEligible
-      : (family ? teamScopedEligible(sport, p, family) : alltimeSolutionEligible(sport, p));
-    return baseOk && passesEraTeamFilter(p);
+      : (family ? teamScopedEligible(sport, p, family, cfg) : alltimeSolutionEligible(sport, p, cfg));
+    return baseOk && passesEraTeamFilter(p, cfg);
   });
 }
 
@@ -693,16 +724,17 @@ function getPool(sport) {
 //   • NBA All-Time  — any player with a single 10+ PPG season (the answer still
 //     needs 5 such seasons; see alltimeSolutionEligible).
 //   • otherwise     — matches the solution pool.
-function getGuessPool(sport) {
-  const isAlltime = currentPool === "alltime";
-  const teamMode = isAlltime && currentMode === "infinite" && teamFilter;
+function getGuessPool(sport, cfg) {
+  cfg = cfg || currentCfg();
+  const isAlltime = cfg.pool === "alltime";
+  const teamMode = isAlltime && cfg.mode === "infinite" && cfg.team;
   const all = datasets[sport]?.players || [];
-  if (teamMode) return all.filter((p) => passesEraTeamFilter(p));
+  if (teamMode) return all.filter((p) => passesEraTeamFilter(p, cfg));
   if (isAlltime && sport === "nba") {
     return all.filter((p) =>
-      p.seasons.some((s) => (s.pts || 0) >= 10) && passesEraTeamFilter(p));
+      p.seasons.some((s) => (s.pts || 0) >= 10) && passesEraTeamFilter(p, cfg));
   }
-  return getPool(sport);
+  return getPool(sport, cfg);
 }
 
 function getDailyPlayer(sport) {
