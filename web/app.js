@@ -156,7 +156,36 @@ const LOCAL_LOGO = {
   nba: { SEA: { url: "/logos/nba-sea.png", name: "Seattle SuperSonics" } },
 };
 
-function _singleTeamCell(teamVal, sport) {
+// Abbreviations that a DIFFERENT modern franchise now uses, so the current-team
+// logo would be plain wrong for old seasons. Resolved by season year: a rule
+// applies when the season's start year is <= `through`.
+//   HOU — Oilers (1960-96, became the Tennessee Titans). The modern Texans are
+//         an unrelated 2002 expansion club, so pre-1997 HOU must not show them.
+//   BAL — Colts (1953-83, became the Indianapolis Colts). The Ravens only
+//         arrived in 1996, so pre-1984 BAL must not show them.
+// Drop the named file into web/logos/ for real period art; until it exists the
+// cell falls back to the abbreviation as text (never a misleading logo).
+const HISTORICAL_TEAMS = {
+  nfl: {
+    HOU: [{ through: 1996, name: "Houston Oilers", logo: "/logos/nfl-hou-oilers.png" }],
+    BAL: [{ through: 1983, name: "Baltimore Colts", logo: "/logos/nfl-bal-colts.png" }],
+  },
+};
+
+function historicalTeam(sport, abbr, year) {
+  const rules = (HISTORICAL_TEAMS[sport] || {})[abbr];
+  if (!rules || !year) return null;
+  return rules.find((r) => year <= r.through) || null;
+}
+
+function _singleTeamCell(teamVal, sport, year) {
+  const hist = historicalTeam(sport, teamVal, year);
+  if (hist) {
+    return `<span class="team-cell">
+      <img class="team-cell-logo" src="${hist.logo}" alt="${hist.name}" title="${hist.name}" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';">
+      <span class="team-cell-abbr" style="display:none" title="${hist.name}">${teamVal}</span>
+    </span>`;
+  }
   const local = (LOCAL_LOGO[sport] || {})[teamVal];
   if (local) {
     return `<span class="team-cell">
@@ -172,13 +201,13 @@ function _singleTeamCell(teamVal, sport) {
   </span>`;
 }
 
-function teamCellContent(teamVal, sport) {
+function teamCellContent(teamVal, sport, year) {
   if (Array.isArray(teamVal)) {
     return `<span class="team-cell team-cell-multi">` +
-      teamVal.map((t) => _singleTeamCell(t, sport)).join("") +
+      teamVal.map((t) => _singleTeamCell(t, sport, year)).join("") +
       `</span>`;
   }
-  return _singleTeamCell(teamVal, sport);
+  return _singleTeamCell(teamVal, sport, year);
 }
 
 // ── Conference / league reveal ─────────────────────────────────────────────
@@ -245,7 +274,7 @@ function leagueLogoPlaceholder(sport) {
 }
 
 // Renders the conference(s) for a season's team(s), de-duplicated.
-function confCellContent(teamVal, sport) {
+function confCellContent(teamVal, sport, year) {
   const teams = Array.isArray(teamVal) ? teamVal : [teamVal];
   const seen = new Set();
   const parts = [];
@@ -254,10 +283,10 @@ function confCellContent(teamVal, sport) {
     const key = ci == null ? "t:" + t : "c:" + ci;
     if (seen.has(key)) continue;
     seen.add(key);
-    parts.push(ci == null ? _singleTeamCell(t, sport) : _confBadge(sport, ci));
+    parts.push(ci == null ? _singleTeamCell(t, sport, year) : _confBadge(sport, ci));
   }
   if (parts.length > 1) return `<span class="team-cell team-cell-multi">${parts.join("")}</span>`;
-  return parts.join("") || _singleTeamCell(teamVal, sport);
+  return parts.join("") || _singleTeamCell(teamVal, sport, year);
 }
 
 function renderLogoBank() {
@@ -653,14 +682,21 @@ function getPool(sport) {
 }
 
 // Valid-guess pool: which names the player is allowed to type / see suggested.
-// With a team selected, ANY player who ever played for that team is a valid
-// guess (even if they don't clear the bar to be the answer). Otherwise the
-// guess pool matches the solution pool.
+// Always a superset of the solution pool:
+//   • team selected — ANY player who ever played for that franchise.
+//   • NBA All-Time  — any player with a single 10+ PPG season (the answer still
+//     needs 5 such seasons; see alltimeSolutionEligible).
+//   • otherwise     — matches the solution pool.
 function getGuessPool(sport) {
-  const teamMode = currentPool === "alltime" && currentMode === "infinite" && teamFilter;
-  if (!teamMode) return getPool(sport);
+  const isAlltime = currentPool === "alltime";
+  const teamMode = isAlltime && currentMode === "infinite" && teamFilter;
   const all = datasets[sport]?.players || [];
-  return all.filter((p) => passesEraTeamFilter(p));
+  if (teamMode) return all.filter((p) => passesEraTeamFilter(p));
+  if (isAlltime && sport === "nba") {
+    return all.filter((p) =>
+      p.seasons.some((s) => (s.pts || 0) >= 10) && passesEraTeamFilter(p));
+  }
+  return getPool(sport);
 }
 
 function getDailyPlayer(sport) {
@@ -742,6 +778,20 @@ revealTeamsCheckbox.addEventListener("change", () => {
   try { localStorage.setItem("athletele_reveal_teams", revealTeamsCheckbox.checked ? "1" : "0"); } catch (e) {}
   if (current) renderTable(current);
 });
+
+// "Display positions" (MLB only): adds a Pos column right of Age. Its cells
+// unlock on the same wrong-guess reveals as the team column.
+const displayPositionsCheckbox = document.getElementById("display-positions-checkbox");
+try { displayPositionsCheckbox.checked = localStorage.getItem("athletele_display_positions") === "1"; } catch (e) {}
+displayPositionsCheckbox.addEventListener("change", () => {
+  try { localStorage.setItem("athletele_display_positions", displayPositionsCheckbox.checked ? "1" : "0"); } catch (e) {}
+  if (current) renderTable(current);
+});
+
+function updatePositionsToggleVisibility() {
+  const row = document.getElementById("positions-toggle");
+  if (row) row.style.display = currentSport === "mlb" ? "" : "none";
+}
 
 // Team / Conference dropdown sits inline in the "Reveal a ___ on wrong guesses"
 // line. The second option's word (conference/league) is sport-dependent.
@@ -907,10 +957,20 @@ function orderNflColumns(columns, player) {
   return [...lead, ...tail];
 }
 
+// Insert a Pos column immediately to the right of Age (MLB only).
+function withPositionColumn(columns) {
+  if (columns.some((c) => c.key === "pos")) return columns;
+  const out = [...columns];
+  const ageIdx = out.findIndex((c) => c.key === "age");
+  out.splice(ageIdx >= 0 ? ageIdx + 1 : Math.min(1, out.length), 0, { key: "pos", label: "Pos" });
+  return out;
+}
+
 function renderTable(player) {
   const data = datasets[currentSport];
   let columns = data.columns[player.stat_type] || data.columns.default;
   if (currentSport === "nfl") columns = orderNflColumns(columns, player);
+  if (currentSport === "mlb" && displayPositionsCheckbox.checked) columns = withPositionColumn(columns);
 
   const tr = document.createElement("tr");
   tr.innerHTML = columns.map((c) => `<th>${c.label}</th>`).join("");
@@ -925,13 +985,14 @@ function renderTable(player) {
       if (c.key === "team") {
         const raw = s[c.key];
         const teamVal = Array.isArray(raw) ? raw : (fmtValue(raw) || "—");
+        const year = seasonStartYear(s);
         const isRevealed = revealedIndices.has(i);
         const isLate = lateRevealedIndices.has(i);
         // Game over: always show the real teams, unblurred (regardless of mode).
         if (gameOver) {
           if (isRevealed || isLate) {
             const cls = isLate ? "team-late" : "team-revealed";
-            return `<td class="${cls}">${teamCellContent(teamVal, currentSport)}</td>`;
+            return `<td class="${cls}">${teamCellContent(teamVal, currentSport, year)}</td>`;
           }
           return `<td class="team-hidden">???</td>`;
         }
@@ -939,13 +1000,27 @@ function renderTable(player) {
         if (isRevealed) {
           if (revealTeamsCheckbox.checked) {
             const inner = revealMode === "conference"
-              ? confCellContent(teamVal, currentSport)
-              : teamCellContent(teamVal, currentSport);
+              ? confCellContent(teamVal, currentSport, year)
+              : teamCellContent(teamVal, currentSport, year);
             return `<td class="team-revealed">${inner}</td>`;
           }
           // Hidden: uniform blurred league logo — leaks nothing about the team.
           return `<td class="team-revealed team-cell-blurred">${leagueLogoPlaceholder(currentSport)}</td>`;
         }
+        return `<td class="team-hidden">???</td>`;
+      }
+      // Position unlocks on the same reveals as the team column.
+      if (c.key === "pos") {
+        const val = fmtValue(s.pos) || "—";
+        const isRevealed = revealedIndices.has(i);
+        const isLate = lateRevealedIndices.has(i);
+        if (gameOver) {
+          if (isRevealed || isLate) {
+            return `<td class="${isLate ? "team-late" : "team-revealed"}">${val}</td>`;
+          }
+          return `<td class="team-hidden">???</td>`;
+        }
+        if (isRevealed) return `<td class="team-revealed">${val}</td>`;
         return `<td class="team-hidden">???</td>`;
       }
       if (c.key === "season" && currentSport === "nhl") {
@@ -1236,6 +1311,7 @@ function switchSport(sport) {
   populateTeamDropdown();
   updateRevealModeDropdown();
   updateDecadeRowVisibility();
+  updatePositionsToggleVisibility();
   renderLogoBank();
   writeUrlState();
   loadAndStart();
@@ -1484,6 +1560,7 @@ document.getElementById("feedback-form").addEventListener("submit", async (e) =>
 renderLogoBank();
 populateTeamDropdown();
 updateRevealModeDropdown();
+updatePositionsToggleVisibility();
 // team dropdown is populated per-sport; if a team was in URL, reselect it
 const _tsel = document.getElementById("team-filter");
 if (_tsel && teamFilter) _tsel.value = teamFilter;
