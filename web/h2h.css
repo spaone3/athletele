@@ -17,6 +17,26 @@
   --gold-contrast: #241b00;
 }
 
+/* ── Clickable wordmark ──────────────────────────────────────────────────
+   The title is the "home" affordance people reach for by instinct. Styled to
+   inherit the h1 exactly so it stays a wordmark, not a button. */
+#site-title {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+#site-title:hover { filter: brightness(1.12); }
+#site-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 /* ── Multiplayer entry button ────────────────────────────────────────────
    The whole feature is invisible if this reads as another icon, so it's a
    labelled gold pill rather than a glyph. */
@@ -59,8 +79,20 @@
 }
 .mp-btn.is-exit:hover { color: var(--accent); border-color: var(--accent); }
 
+/* Entry-state label echoes the Athletele wordmark: deep-red word, white "le".
+   The solid deep red (not the theme --accent, which goes pale in dark mode)
+   keeps it legible on the gold pill in both themes. */
+.mp-btn:not(.is-exit) #h2h-btn-label { color: var(--accent-solid); }
+.mp-btn:not(.is-exit) .mp-le { color: #fff; }
+/* On the light (white) theme white washes out on the gold, so the "le" goes
+   black there — still the wordmark's two-tone, just legible in both modes. */
+:root[data-theme="light"] .mp-btn:not(.is-exit) .mp-le { color: #000; }
+
 @media (max-width: 480px) {
   .mp-btn { font-size: 0.68rem; padding: 5px 9px; gap: 4px; }
+  /* "Multiplayer Battle" is too wide for a phone header — it overlapped the
+     centred title. Drop to just "Multiplayer" here. */
+  .mp-battle { display: none; }
 }
 
 /* ── Info modal tabs (How to play / Statistics) ──────────────────────── */
@@ -618,6 +650,19 @@
   letter-spacing: 0.03em;
 }
 
+/* The match parameters, restated on the live screen so players don't have to
+   remember what the host set. Fixed for the whole match, so it's small and calm
+   — a reminder line, not a control. */
+.h2h-game-specs {
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--text-soft);
+  margin: -4px auto 10px;
+  max-width: 34rem;
+  line-height: 1.4;
+}
+.h2h-game-specs:empty { margin: 0; }
+
 .h2h-rapid-banner {
   color: var(--danger);
   font-weight: 700;
@@ -625,6 +670,28 @@
 
 /* ── Guess area ──────────────────────────────────────────────────────── */
 .h2h-guess-area { margin-top: 12px; }
+
+/* The match input was inheriting the UA default: a plain white box at ~13px.
+   White ignored the theme, and any font under 16px makes iOS zoom the page in
+   on focus. Mirror the solo #guess-input so it's themed, and sit at 16px so a
+   phone leaves the viewport alone. Height is tuned to match #h2h-guess-btn. */
+#h2h-guess-input {
+  font-size: 16px;
+  padding: 6px 12px; /* 2px less than the button to offset the 1px border, so
+                        the box lands at the same height as #h2h-guess-btn */
+  width: 260px;
+  max-width: 100%;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 4px;
+}
+#h2h-guess-input::placeholder { color: var(--text-faint); }
+#h2h-guess-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
 
 #h2h-guess-input:disabled {
   opacity: 0.6;
@@ -651,7 +718,7 @@
   max-width: 34rem;
   margin: 12px auto 0;
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   gap: 4px;
   max-height: 8.5rem;
   overflow-y: auto;
@@ -730,6 +797,22 @@
 }
 
 /* ── Result ──────────────────────────────────────────────────────────── */
+/* Two escape hatches side by side: back to the multiplayer menu (stay in the
+   feature) or out to the daily game. Before this there was only the latter, so
+   getting back to another match meant leaving multiplayer entirely. */
+.h2h-exit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  margin: 22px auto 0;
+}
+.h2h-exit-row .link-btn {
+  font-size: 0.82rem;
+  color: var(--text-soft);
+}
+.h2h-exit-row .link-btn:first-child { color: var(--accent); font-weight: 600; }
+
 .h2h-final-place {
   font-weight: 800;
   color: var(--text-faint);

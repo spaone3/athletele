@@ -86,10 +86,10 @@
           <circle cx="14.5" cy="7.5" r="2.4"/>
           <path d="M12 17c0-2.4 1.6-4 3.6-4S19 14.6 19 17z" opacity=".65"/>
         </svg>
-        <span id="h2h-btn-label">Multiplayer Battle</span>
+        <span id="h2h-btn-label">Multiplayer<span class="mp-battle"> Batt<span class="mp-le">le</span></span></span>
       </button>
     </div>
-    <h1>Athlete<span class="brand-le">le</span></h1>
+    <h1><button type="button" id="site-title" title="Back to the start">Athlete<span class="brand-le">le</span></button></h1>
     <div class="header-icons">
       <button class="icon-btn theme-btn" id="theme-btn" title="Toggle dark mode">Dark</button>
       <button class="icon-btn" id="info-btn" title="How to play">?</button>
@@ -360,6 +360,7 @@
       </div>
 
       <div class="h2h-round-label" id="h2h-round-label"></div>
+      <div class="h2h-game-specs" id="h2h-game-specs"></div>
 
       <!-- Between rounds. Deliberately sits ABOVE the table rather than on its
            own screen, so the finished player's stat line stays on display with
@@ -409,7 +410,10 @@
         <button class="h2h-secondary" id="h2h-share">Copy result</button>
       </div>
       <p class="h2h-hint" id="h2h-result-hint"></p>
-      <button class="link-btn h2h-back" data-h2h-exit>← Back to the daily game</button>
+      <div class="h2h-exit-row">
+        <button class="link-btn" id="h2h-result-home">← Multiplayer menu</button>
+        <button class="link-btn" data-h2h-exit>Back to the daily game</button>
+      </div>
     </section>
 
   </div><!-- /#h2h-view -->

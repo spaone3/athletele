@@ -137,6 +137,33 @@
     try { localStorage.setItem(NAME_KEY, n); } catch (e) {}
   }
 
+  // ── Reload survival ────────────────────────────────────────────────────────
+  // A refresh shouldn't cost you your seat. sessionStorage survives a reload but
+  // is dropped when the tab actually closes, which is exactly the lifetime of
+  // "I'm still in this lobby." We stash enough to re-enter with the SAME identity
+  // — crucially the host flag and the original joinedAt — so a host comes back as
+  // the host (and the engine, which is elected by earliest joinedAt) instead of
+  // rejoining as an ordinary player and leaving the lobby hostless.
+  const SESSION_KEY = "athletele_h2h_session";
+  function saveSession() {
+    if (!state.code || !state.me) { clearSession(); return; }
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+        code: state.code,
+        isHost: state.isHost,
+        joinedAt: state.joinedAt,
+        name: state.me.name,
+        settings: state.isHost ? state.settings : null,
+      }));
+    } catch (e) {}
+  }
+  function loadSession() {
+    try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null"); } catch (e) { return null; }
+  }
+  function clearSession() {
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+  }
+
   function randomCode() {
     let out = "";
     for (let i = 0; i < CODE_LENGTH; i++) {
@@ -173,6 +200,7 @@
     clearMatchTimers(state.match);
     state.match = null;
     leaveChannel();
+    clearSession();
     h2hView.hidden = true;
     soloView.hidden = false;
     syncHeaderButton();
@@ -248,6 +276,7 @@
   function settingsChanged() {
     refreshPoolSize();
     if (!state.code || !state.isHost) return;
+    saveSession(); // keep the reload snapshot's settings current
     clearTimeout(settingsPush);
     settingsPush = setTimeout(() => {
       // Changing sport invalidates readiness — ours and everyone else's.
@@ -352,6 +381,32 @@
       sel.appendChild(o);
     }
     sel.value = state.settings.team || "";
+  }
+
+  // Push state.settings back onto the host's controls. Used when a host resumes
+  // after a reload — state is restored from sessionStorage, and the chips,
+  // sliders and selects need to match it so editing from the lobby starts from
+  // the real values rather than the defaults in the markup.
+  function applySettingsToControls() {
+    const s = state.settings;
+    const chips = (id, val) =>
+      document.querySelectorAll("#" + id + " .h2h-chip").forEach((b) =>
+        b.classList.toggle("active", b.dataset.value === val));
+    chips("h2h-sport", s.sport);
+    chips("h2h-pool", s.pool);
+    chips("h2h-visibility", s.visibility);
+    const val = (id, v) => { const el = $(id); if (el) el.value = String(v); };
+    val("h2h-era", s.era);
+    populateTeams(); // rebuilds options for the sport, then selects s.team
+    val("h2h-minppg", s.minPpg);
+    val("h2h-limit", s.limit);
+    val("h2h-target", s.target);
+    val("h2h-cooldown", s.cooldown);
+    const out = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    out("h2h-limit-out", s.limit);
+    out("h2h-target-out", s.target);
+    out("h2h-cooldown-out", s.cooldown + "s");
+    syncSetupVisibility();
   }
 
   // Show how many players can actually be the answer, so a host doesn't open a
@@ -484,7 +539,10 @@
   }
 
   let entering = false;
-  function enterLobby(code, asHost) {
+  // `resume` is set only when re-entering after a page reload: it carries the
+  // pre-reload joinedAt (so the engine election is unchanged) and, for a host,
+  // the settings that lived on their presence payload (so the lobby isn't dead).
+  function enterLobby(code, asHost, resume) {
     // Re-entering without tearing down would leave a second live connection
     // subscribed to the same channel, duplicating every message.
     if (entering) return Promise.resolve();
@@ -492,7 +550,11 @@
     leaveChannel();
     state.code = code;
     state.isHost = asHost;
-    state.joinedAt = Date.now();
+    state.joinedAt = (resume && resume.joinedAt) || Date.now();
+    if (asHost && resume && resume.settings) {
+      state.settings = Object.assign(defaultSettings(), resume.settings);
+      applySettingsToControls();
+    }
     showError("h2h-home-error", "");
     showError("h2h-setup-error", "");
 
@@ -506,13 +568,17 @@
         $("h2h-code-display").textContent = code;
         showScreen("lobby");
         history.replaceState({ h2h: true }, "", "#play/" + code);
+        saveSession();
         refreshRoster();
         // The dataset has to be in memory before a match can be rendered, so
         // readiness settles first and only then do we look for a match to
         // rejoin. Nothing in progress just leaves us in the lobby.
         startDirectoryHeartbeat();
-        track(asHost ? "lobby_created" : "lobby_joined");
-        if (asHost && state.settings.visibility === "public") track("lobby_public");
+        // Don't re-count a lobby that already existed before the reload.
+        if (!resume) {
+          track(asHost ? "lobby_created" : "lobby_joined");
+          if (asHost && state.settings.visibility === "public") track("lobby_public");
+        }
         return beginReadiness().then(() => tryResume());
       })
       .catch((err) => {
@@ -737,7 +803,14 @@
     if (!btn) return;
     const inH2H = !h2hView.hidden;
     const label = $("h2h-btn-label");
-    if (label) label.textContent = inH2H ? "Singleplayer" : "Multiplayer Battle";
+    if (label) {
+      // Entry state echoes the Athletele wordmark: off-red word, white "le".
+      // The " Battle" half is hidden on narrow screens (CSS) so it never grows
+      // wide enough to collide with the centred title.
+      if (inH2H) label.textContent = "Singleplayer";
+      else label.innerHTML =
+        'Multiplayer<span class="mp-battle"> Batt<span class="mp-le">le</span></span>';
+    }
     btn.classList.toggle("is-exit", inH2H);
     btn.title = inH2H ? "Back to the daily game" : "Play against other people live";
   }
@@ -747,6 +820,25 @@
     headerBtn.addEventListener("click", () => {
       if (h2hView.hidden) openH2H("home");
       else closeH2H();
+    });
+  }
+
+  // Clicking the wordmark goes "home" for wherever you currently are: out of a
+  // lobby or match back to the multiplayer start screen, and in single-player
+  // just closes anything covering the board and scrolls up. It deliberately
+  // does NOT dump you out of multiplayer entirely — the header button does that.
+  const titleBtn = $("site-title");
+  if (titleBtn) {
+    titleBtn.addEventListener("click", () => {
+      document.querySelectorAll(".modal-overlay.open")
+        .forEach((m) => m.classList.remove("open"));
+      if (h2hView.hidden) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      if (state.screen === "home") return; // already there
+      closeH2H();
+      openH2H("home");
     });
   }
 
@@ -986,6 +1078,7 @@
 
         const remaining = Number(d.remainingMs) || 0;
         showScreen("game");
+        renderGameSpecs();
         $("h2h-round-label").textContent = "Round " + (m.round + 1);
 
         if (s.phase === "round") {
@@ -1066,10 +1159,12 @@
     unregisterLobby();
     clearMatchTimers(state.match);
     state.settings = Object.assign(defaultSettings(), d.settings || {});
+    saveSession(); // the match locked in these settings — persist them for a reload
     state.match = freshMatch();
     state.match.queue = d.queue || [];
     for (const m of state.members) state.match.scores[m.clientId] = 0;
     showScreen("game");
+    renderGameSpecs();
     // Wipe the previous match's stat line — otherwise the last player from the
     // old game sits on screen through the whole lead-in.
     $("h2h-stats-head").innerHTML = "";
@@ -1174,6 +1269,7 @@
     input.value = "";
     $("h2h-round-label").textContent = "Round " + (d.round + 1);
     showScreen("game");
+    renderGameSpecs();
     renderMatchTable();
     renderScorebar();
     startTicker();
@@ -1378,6 +1474,21 @@
     return a;
   }
 
+  // The match parameters, restated on the live screen. Fixed for a whole match,
+  // so it's set at match start and on resume rather than every tick.
+  function renderGameSpecs() {
+    const el = $("h2h-game-specs");
+    if (!el) return;
+    const s = state.settings;
+    const bits = [s.sport.toUpperCase(), s.pool === "active" ? "Active" : "All-Time"];
+    if (s.pool === "alltime" && s.era) bits.push(s.era + "s+");
+    if (s.pool === "alltime" && s.team) bits.push(teamName(s.sport, s.team));
+    if (s.pool === "alltime" && s.sport === "nba") bits.push("Min " + s.minPpg + " PPG");
+    bits.push("First to " + s.target);
+    bits.push(s.cooldown === 0 ? "No cooldown" : s.cooldown + "s cooldown");
+    el.textContent = bits.join(" · ");
+  }
+
   function renderMatchTable() {
     const m = state.match;
     if (!m || !m.answer) return;
@@ -1565,8 +1676,11 @@
     g.textContent = guess;
     el.appendChild(w);
     el.appendChild(g);
-    feed.appendChild(el);
-    while (feed.children.length > 30) feed.removeChild(feed.firstChild);
+    // Newest on top, and pull the scroll back up to it — otherwise a busy round
+    // buries the latest guess below the fold and players had to scroll up by hand.
+    feed.insertBefore(el, feed.firstChild);
+    while (feed.children.length > 30) feed.removeChild(feed.lastChild);
+    feed.scrollTop = 0;
   }
 
   // ── Typing indicator ─────────────────────────────────────────────────────
@@ -1952,6 +2066,13 @@
     openH2H("home");
   });
 
+  // Result screen: back to the multiplayer menu rather than out to the daily
+  // game, so setting up another match is one tap away.
+  $("h2h-result-home").addEventListener("click", () => {
+    closeH2H();
+    openH2H("home");
+  });
+
   // ── Suggestions (match input) ────────────────────────────────────────────
   let h2hActiveSuggestion = -1;
 
@@ -2081,8 +2202,29 @@
   function handleHash() {
     const m = location.hash.match(/^#play(?:\/([A-Za-z0-9]{1,5}))?$/);
     if (!m) return;
-    openH2H("home");
     const code = m[1] ? m[1].toUpperCase() : null;
+
+    // Reload survival: if we were already in THIS exact lobby before the page
+    // reloaded, rejoin with our previous identity — host flag and joinedAt
+    // preserved — so a refresh keeps the host as host (and the engine) and drops
+    // a mid-match player straight back into the game rather than demoting them to
+    // a fresh joiner and leaving the lobby hostless.
+    const sess = loadSession();
+    if (code && CODE_RE.test(code) && sess && sess.code === code) {
+      state.me = { id: myId(), name: (sess.name || savedName() || "player").slice(0, 14) };
+      // Land straight on the lobby with a reconnecting note rather than flashing
+      // the multiplayer home screen first. The reconnect still takes a moment
+      // (re-fetching the sport's player data, which a reload drops from memory),
+      // but this reads as "rejoining" instead of "bounced to the menu and back".
+      openH2H("lobby");
+      setInviteMode(null);
+      $("h2h-code-display").textContent = code;
+      $("h2h-lobby-hint").textContent = "Reconnecting…";
+      enterLobby(code, !!sess.isHost, { joinedAt: sess.joinedAt, settings: sess.settings });
+      return;
+    }
+
+    openH2H("home");
     if (code && CODE_RE.test(code)) {
       setInviteMode(code);
       // A returning player already has a name saved — take them straight in

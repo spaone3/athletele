@@ -811,6 +811,16 @@ const input = document.getElementById("guess-input");
 const suggestionsEl = document.getElementById("suggestions");
 const newPlayerBtn = document.getElementById("new-player-btn");
 
+// Autofocus at the START of a game (which re-runs on every sport/mode/pool
+// switch) forces the on-screen keyboard up and scroll-jumps the page on a
+// phone — it read as the textbox "appearing" out of nowhere when switching
+// tabs. Only steal focus where a physical keyboard is likely; mid-game refocus
+// after a guess still fires so active typing isn't interrupted.
+function focusInputAtStart() {
+  if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return;
+  input.focus();
+}
+
 // Reveal-teams preference: defaults to on; an uncheck is remembered.
 const revealTeamsCheckbox = document.getElementById("reveal-teams-checkbox");
 try { revealTeamsCheckbox.checked = localStorage.getItem("athletele_reveal_teams") !== "0"; } catch (e) {}
@@ -1183,7 +1193,7 @@ function startDailyGame() {
   }
 
   renderTable(current);
-  if (!gameOver) input.focus();
+  if (!gameOver) focusInputAtStart();
 }
 
 // function startInfiniteGame() {
@@ -1213,7 +1223,7 @@ function startInfiniteGame() {
     ? teamFirstRevealOrder(baseOrder, current.seasons, family)
     : diversifyRevealOrder(baseOrder, current.seasons);
   renderTable(current);
-  input.focus();
+  focusInputAtStart();
 
 }
 

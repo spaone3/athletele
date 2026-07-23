@@ -23,7 +23,8 @@ athletele/
 │   ├── stats.js, record.js   (daily community counters)
 │   ├── ably-token.js         (scoped Ably tokens for H2H lobbies)
 │   ├── h2h-state.js          (H2H rejoin snapshot)
-│   └── h2h-lobbies.js        (public lobby directory)
+│   ├── h2h-lobbies.js        (public lobby directory)
+│   └── h2h-metrics.js        (multiplayer usage counters)
 ├── lib/                      (shared by functions; outside /api so it isn't routed)
 │   ├── redis.js, h2h.js, localenv.js, profanity.js
 ├── fetch_*.py / build_*.py   (data scrapers — dev-time only, committed)
@@ -141,13 +142,58 @@ Currently pinned: **2026-07-21** (all 8 slots, matching what was live pre-deploy
 
 `DAILY_SEED_VERSION` (currently 3) salts the seed — bump it to re-roll every daily.
 
+## ⚠️ Current state — multiplayer is LIVE; a few polish changes are uncommitted
+
+Head-to-head multiplayer is **deployed and working on athletele.com** — the core
+(`web/h2h.js`, `web/h2h.css`, `api/ably-token.js`, `api/h2h-state.js`,
+`api/h2h-lobbies.js`, `api/h2h-metrics.js`, `lib/h2h.js`, `lib/profanity.js`) is
+committed and pushed on `main` (auto-deploys). Public lobbies and the metrics
+endpoint are live.
+
+**Uncommitted at handoff** (5 files, this-session work — run `git status`):
+1. **Clickable wordmark** (`#site-title` in index.html + handler in h2h.js + CSS).
+2. **A preview-testing bugfix in `lib/h2h.js`**: `channelName()` was committed as
+   `athletele:h2h${envTag()}:${code}`. On production `envTag()` is empty so it
+   works, but on a **preview/branch deployment** it produces a namespaced channel
+   the browser doesn't match → Ably denies the token (error 40160) and lobbies
+   can't open. The uncommitted fix reverts `channelName` to the un-namespaced
+   form. **Commit this before trying to test multiplayer on a preview branch**,
+   or preview lobbies will fail to connect.
+
+Two action items whenever you next deploy:
+- Set **`METRICS_KEY`** in Vercel (Production) to read usage stats — until then
+  `GET /api/h2h-metrics` 404s (writes/counting still work).
+- The banner says "Multiplayer battles release July 24th"; today's pins run
+  through 2026-07-23 (see Daily player pinning) — pin ahead before any deploy
+  that could shift the daily pool.
+
+Verification harnesses live in the scratchpad (NOT committed): `golden.js`
+(proves pools/dailies unchanged), `timing.js`, `reveal.js`, `snapshot.js`,
+`lobbies.js`, `metrics.js`. Re-run with `node <file>` after any H2H change;
+golden-master needs `node --max-old-space-size=4096 golden.js <baseline.json> --check`.
+To recreate a baseline: `node --max-old-space-size=4096 golden.js baseline.json`
+on known-good code, then `--check` after changes.
+
 ## Head-to-head ("Play a Friend")
 
 A live multiplayer race: everyone sees the same mystery athlete, first to the
-target score wins. Entered via the two-people button in the header, left of the
-title. It's a **view swap inside index.html** (`#solo-view` / `#h2h-view`), not a
+target score wins. Entered via the gold **"Multiplayer Battle"** pill in the
+header's top-left (`#h2h-btn`, styled `.mp-btn`). That button is a toggle: it
+reads "Multiplayer Battle" from the daily game and flips to a plain
+"Singleplayer" while you're in multiplayer (`syncHeaderButton` / `.is-exit`).
+It's a **view swap inside index.html** (`#solo-view` / `#h2h-view`), not a
 separate page — a real navigation would re-download the sport's JSON (up to 32MB
 for MLB).
+
+**The centred wordmark is a button** (`#site-title`). Clicking it goes "home for
+where you are": from any multiplayer sub-screen back to the multiplayer start
+screen (staying in multiplayer), and in single-player it just closes any open
+modal and scrolls to top. It deliberately does *not* exit multiplayer — the
+header toggle does that.
+
+**Statistics** is no longer a header button; it's the second tab inside the "?"
+(info) modal (`.info-tab` / `#info-pane-help` / `#info-pane-stats`). The old
+`#stats-modal` and `#stats-btn` are gone.
 
 ### Transport
 - **Ably pub/sub** (`cdn.ably.com/lib/ably.min-2.js`, loaded `async`). One channel
@@ -262,6 +308,39 @@ client fetches the snapshot and, if a match is in progress, reconstructs
 `startedAt` from the remaining time and resumes mid-round with its score intact.
 Every snapshot call swallows its errors: **a live match never depends on Redis.**
 
+### Usage metrics
+`api/h2h-metrics.js` keeps **aggregate counters**, not a per-event log — a log
+would grow unbounded and cost a write per round, while the only questions worth
+answering are totals. Events: `lobby_created`, `lobby_public`, `lobby_joined`,
+`match_started`, `match_completed`, `match_abandoned`, `round_played`, `rematch`
+(the allow-list is in the endpoint). Each POST does two `hIncrBy`s — an all-time
+`…:metrics:total` hash and a per-day `…:metrics:YYYY-MM-DD` hash (ET, ~4-month
+TTL). The client's `track()` is fire-and-forget with `keepalive`; **match-level
+events fire only from the engine** (`if (isEngine())`) so a 4-player match counts
+once, while `lobby_created`/`lobby_joined` are recorded by whoever did the action.
+
+Writing is open (any client POSTs); **reading is gated** by a `METRICS_KEY`
+secret: `GET /api/h2h-metrics?key=<secret>` returns `{ totals, daily }`. If
+`METRICS_KEY` is unset the read endpoint 404s (writes still work). To view stats:
+set `METRICS_KEY` in Vercel (Production) to any long random string, then
+`curl "https://athletele.com/api/h2h-metrics?key=<secret>"`.
+
+### Environment namespacing (preview vs production)
+Preview deployments share the same Redis and Ably as production. `lib/h2h.js`
+`envTag()` (from `VERCEL_ENV`) namespaces the Redis-backed keys so preview traffic
+is invisible to production: `directoryKey()`, `lobbyKey()` (snapshot) and
+`metricsKey()` all carry `:preview` / `:development` on non-production. **The Ably
+`channelName()` is deliberately NOT namespaced** — the browser builds that same
+string itself and can't know `VERCEL_ENV`, so tagging it server-side would desync
+the two and Ably would deny the token's capability (error 40160). A cross-env
+5-char code collision is ~1 in 28M and would only place two testers in one room;
+the directory is namespaced so they'd never discover each other's public lobbies.
+
+**This is how to test multiplayer without a local server that can't see it:**
+push to a branch, and Vercel builds a Preview deployment with real Redis + Ably
+(env vars are set for Preview too). Open the preview URL on two devices. Preview
+lobbies stay out of the production directory thanks to the namespacing above.
+
 ### Isolation from the daily game
 H2H holds its own settings and never mutates the single-player view. That works
 because pool selection takes an explicit config — `getPool(sport, cfg)`,
@@ -309,3 +388,14 @@ console and carries on instead of throwing.
   their fixed career bars.
 - H2H: no fewer-rows scoring bonus yet; every solve is worth 1.
 - H2H answers are visible in devtools — deliberate, it's a play-with-friends mode.
+- H2H public-lobby name filter (`lib/profanity.js`) is a substring blocklist — a
+  speed bump, not a wall. Extend the list rather than adding a dependency. No
+  report button exists yet if something slips through.
+- H2H metrics are anonymous aggregate counts only (no per-user tracking, no log
+  of individual games) — enough to answer "is it being used / are matches
+  finished", not "who played what".
+- `.claude/launch.json` has two dev servers: `athletele-web` (python http.server
+  on :8123, static only — the `api/` functions don't run) and `athletele-api`
+  (`vercel dev` on :3000, runs the functions). Use `athletele-api` for anything
+  touching multiplayer. Static files cache hard under `vercel dev` — hard-refresh
+  (Ctrl+Shift+R) or `fetch(url,{cache:'reload'})` after editing `h2h.js`/`.css`.
