@@ -1571,7 +1571,24 @@ on("info-feedback-link", "click", () => {
 });
 let statsSport = "nba";
 let statsPool = "active";
-on("stats-btn", "click", () => { statsSport = currentSport; statsPool = currentPool; renderStatsModal(); openModal("stats-modal"); });
+// Statistics now lives as a tab inside the info ("?") modal rather than behind
+// its own header button — streaks are the fun part, the totals are a footnote.
+document.querySelectorAll(".info-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const want = tab.dataset.infoTab;
+    document.querySelectorAll(".info-tab").forEach((t) =>
+      t.classList.toggle("active", t === tab));
+    const help = document.getElementById("info-pane-help");
+    const stats = document.getElementById("info-pane-stats");
+    if (help) help.hidden = want !== "help";
+    if (stats) stats.hidden = want !== "stats";
+    if (want === "stats") {
+      statsSport = currentSport;
+      statsPool = currentPool;
+      renderStatsModal();
+    }
+  });
+});
 document.querySelectorAll("[data-stats-sport]").forEach((el) => {
   el.addEventListener("click", () => { statsSport = el.dataset.statsSport; renderStatsModal(); });
 });

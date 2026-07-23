@@ -71,6 +71,7 @@
 </script>
 
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="h2h.css">
 </head>
 <body>
 <!-- <div class="top-banner">Want a new feature? <a href="#" id="banner-feedback-link">Use this link</a> to submit it.</div> -->
@@ -79,12 +80,14 @@
 <div class="container">
   <div class="header">
     <div class="header-icons header-icons-left">
-      <button class="icon-btn" id="stats-btn" title="Statistics">
-        <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
-          <rect x="2" y="11" width="3" height="6"/>
-          <rect x="8.5" y="6" width="3" height="11"/>
-          <rect x="15" y="2" width="3" height="15"/>
+      <button class="mp-btn" id="h2h-btn" title="Play against other people live" style="display:none !important;" aria-hidden="true">
+        <svg viewBox="0 0 20 20" width="13" height="13" fill="currentColor" aria-hidden="true">
+          <circle cx="7" cy="6" r="3"/>
+          <path d="M1.5 17c0-3 2.5-5 5.5-5s5.5 2 5.5 5z"/>
+          <circle cx="14.5" cy="7.5" r="2.4"/>
+          <path d="M12 17c0-2.4 1.6-4 3.6-4S19 14.6 19 17z" opacity=".65"/>
         </svg>
+        <span id="h2h-btn-label">Multiplayer Battle</span>
       </button>
     </div>
     <h1>Athlete<span class="brand-le">le</span></h1>
@@ -93,6 +96,7 @@
       <button class="icon-btn" id="info-btn" title="How to play">?</button>
     </div>
   </div>
+  <div id="solo-view">
   <p class="subtitle">Based on their season-by-season stat line, who is this?</p>
 
   <div class="sport-tabs">
@@ -183,6 +187,233 @@
   <div class="report-area">
     <button id="feedback-btn">Report an Issue / Make a Suggestion</button>
   </div>
+  </div><!-- /#solo-view -->
+
+  <!-- ── Head-to-head "Play a Friend" ──────────────────────────────────── -->
+  <div id="h2h-view" hidden>
+
+    <!-- Entry: pick a display name, then host or join. -->
+    <section class="h2h-screen" data-screen="home">
+      <h2 class="h2h-title" id="h2h-home-title">Play a Friend</h2>
+      <p class="h2h-sub" id="h2h-home-sub">Race your friends to name the mystery athlete. First to the target score wins.</p>
+
+      <!-- Shown only when arriving from an invite link, where the code is
+           already known and the only thing left to do is enter a name. -->
+      <div class="h2h-invite" id="h2h-invite" hidden>
+        <span class="h2h-invite-label">You've been invited to lobby</span>
+        <strong class="h2h-code" id="h2h-invite-code">–––––</strong>
+      </div>
+
+      <label class="h2h-field">Your name
+        <input type="text" id="h2h-name" maxlength="14" placeholder="e.g. Sam" autocomplete="nickname">
+      </label>
+
+      <div class="h2h-actions" id="h2h-invite-actions" hidden>
+        <button class="h2h-primary" id="h2h-invite-join">Join the match</button>
+      </div>
+      <button class="link-btn h2h-alt" id="h2h-create-instead" hidden>Create my own lobby instead</button>
+
+      <div id="h2h-default-actions">
+        <div class="h2h-actions">
+          <button class="h2h-primary" id="h2h-create">Create a lobby</button>
+          <button class="h2h-secondary" id="h2h-browse">Join a public lobby</button>
+        </div>
+        <div class="h2h-or"><span>or</span></div>
+        <form class="h2h-join" id="h2h-join-form">
+          <input type="text" id="h2h-code" maxlength="5" placeholder="CODE" autocomplete="off"
+                 spellcheck="false" aria-label="Lobby code">
+          <button type="submit" class="h2h-secondary">Join</button>
+        </form>
+      </div>
+
+      <p class="h2h-error" id="h2h-home-error" hidden></p>
+      <button class="link-btn h2h-back" data-h2h-exit>← Back to the daily game</button>
+    </section>
+
+    <!-- Host-only: match parameters. Mirrors the solo filters. -->
+    <section class="h2h-screen" data-screen="setup" hidden>
+      <h2 class="h2h-title">Match settings</h2>
+
+      <!-- This panel is MOVED into the lobby screen for the host once a lobby
+           is open, so settings can be tweaked between matches without tearing
+           the lobby down. One copy of the controls, two homes. -->
+      <div id="h2h-settings-panel">
+
+      <div class="h2h-group">
+        <span class="h2h-label">Sport</span>
+        <div class="h2h-chips" id="h2h-sport">
+          <button class="h2h-chip active" data-value="nba">NBA</button>
+          <button class="h2h-chip" data-value="nfl">NFL</button>
+          <button class="h2h-chip" data-value="mlb">MLB</button>
+          <button class="h2h-chip" data-value="nhl">NHL</button>
+        </div>
+      </div>
+
+      <div class="h2h-group">
+        <span class="h2h-label">Player pool</span>
+        <div class="h2h-chips" id="h2h-pool">
+          <button class="h2h-chip active" data-value="active">Active Players</button>
+          <button class="h2h-chip" data-value="alltime">All-Time</button>
+        </div>
+      </div>
+
+      <div class="h2h-group h2h-alltime-only" id="h2h-era-group" hidden>
+        <label class="h2h-label" for="h2h-era">Era</label>
+        <select id="h2h-era">
+          <option value="0">All eras</option>
+          <option value="1970">Since 1970s</option>
+          <option value="1980">Since 1980s</option>
+          <option value="1990">Since 1990s</option>
+          <option value="2000">Since 2000s</option>
+          <option value="2010">Since 2010s</option>
+          <option value="2020">Since 2020s</option>
+        </select>
+      </div>
+
+      <div class="h2h-group h2h-alltime-only" id="h2h-team-group" hidden>
+        <label class="h2h-label" for="h2h-team">Team</label>
+        <select id="h2h-team"><option value="">All teams</option></select>
+      </div>
+
+      <div class="h2h-group" id="h2h-minppg-group" hidden>
+        <label class="h2h-label" for="h2h-minppg">Min PPG szn</label>
+        <select id="h2h-minppg">
+          <option value="0">0</option>
+          <option value="5">5</option>
+          <option value="10" selected>10</option>
+          <option value="15">15</option>
+          <option value="20">20</option>
+        </select>
+      </div>
+
+      <div class="h2h-group">
+        <span class="h2h-label">Who can join</span>
+        <div class="h2h-chips" id="h2h-visibility">
+          <button class="h2h-chip active" data-value="public">Public — anyone</button>
+          <button class="h2h-chip" data-value="private">Private — code only</button>
+        </div>
+      </div>
+
+      <div class="h2h-group">
+        <label class="h2h-label" for="h2h-limit">Max players <output id="h2h-limit-out">2</output></label>
+        <input type="range" id="h2h-limit" min="2" max="8" step="1" value="2">
+      </div>
+
+      <div class="h2h-group">
+        <label class="h2h-label" for="h2h-target">First to <output id="h2h-target-out">5</output></label>
+        <input type="range" id="h2h-target" min="1" max="15" step="1" value="5">
+      </div>
+
+      <div class="h2h-group">
+        <label class="h2h-label" for="h2h-cooldown">Wrong-guess cooldown <output id="h2h-cooldown-out">5s</output></label>
+        <input type="range" id="h2h-cooldown" min="0" max="15" step="1" value="5">
+      </div>
+
+      <p class="h2h-poolsize" id="h2h-poolsize"></p>
+      </div><!-- /#h2h-settings-panel -->
+
+      <div class="h2h-actions">
+        <button class="h2h-primary" id="h2h-open-lobby">Open the lobby</button>
+      </div>
+      <p class="h2h-error" id="h2h-setup-error" hidden></p>
+      <button class="link-btn h2h-back" data-h2h-exit>← Back to the daily game</button>
+    </section>
+
+    <!-- Waiting room: share the code, watch players load in, host starts. -->
+    <section class="h2h-screen" data-screen="lobby" hidden>
+      <h2 class="h2h-title">Lobby</h2>
+      <div class="h2h-code-box">
+        <span class="h2h-code-label">Lobby code</span>
+        <strong class="h2h-code" id="h2h-code-display">–––––</strong>
+        <button class="h2h-secondary h2h-copy" id="h2h-copy-link">Copy invite link</button>
+      </div>
+      <div class="h2h-actions">
+        <button class="h2h-primary" id="h2h-start" hidden disabled>Start match</button>
+      </div>
+      <p class="h2h-hint" id="h2h-lobby-hint"></p>
+      <p class="h2h-settings-summary" id="h2h-settings-summary"></p>
+      <ul class="h2h-roster" id="h2h-roster"></ul>
+      <!-- The host's live settings controls get moved in here. -->
+      <div id="h2h-lobby-settings" hidden></div>
+      <button class="link-btn h2h-back" data-h2h-exit>← Leave lobby</button>
+    </section>
+
+    <!-- Public lobby directory. -->
+    <section class="h2h-screen" data-screen="browse" hidden>
+      <h2 class="h2h-title">Public lobbies</h2>
+      <p class="h2h-sub">Open games waiting for players. Anyone can join these.</p>
+      <div class="h2h-actions">
+        <button class="h2h-secondary" id="h2h-refresh-lobbies">Refresh</button>
+      </div>
+      <ul class="h2h-lobby-list" id="h2h-lobby-list"></ul>
+      <p class="h2h-hint" id="h2h-browse-hint"></p>
+      <p class="h2h-error" id="h2h-browse-error" hidden></p>
+      <button class="link-btn h2h-back" id="h2h-browse-back">← Back</button>
+    </section>
+
+    <!-- Live match. -->
+    <section class="h2h-screen" data-screen="game" hidden>
+      <div class="h2h-scorebar" id="h2h-scorebar"></div>
+
+      <div class="h2h-timer-wrap">
+        <div class="h2h-timer-bar"><span id="h2h-timer-fill"></span></div>
+        <span class="h2h-timer-text" id="h2h-timer-text">60</span>
+      </div>
+
+      <div class="h2h-round-label" id="h2h-round-label"></div>
+
+      <!-- Between rounds. Deliberately sits ABOVE the table rather than on its
+           own screen, so the finished player's stat line stays on display with
+           every team revealed and you can see where your read went wrong. -->
+      <div class="h2h-between" id="h2h-between" hidden>
+        <div class="h2h-reveal-card">
+          <p class="h2h-reveal-reason" id="h2h-reveal-reason"></p>
+          <h2 class="h2h-reveal-answer" id="h2h-reveal-answer"></h2>
+          <p class="h2h-reveal-sub" id="h2h-reveal-sub"></p>
+        </div>
+        <p class="h2h-countdown">Next player in <strong id="h2h-countdown-num">10</strong></p>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead id="h2h-stats-head"></thead>
+          <tbody id="h2h-stats-body"></tbody>
+        </table>
+      </div>
+
+      <div class="guess-area h2h-guess-area" id="h2h-guess-area">
+        <div class="input-wrap">
+          <input id="h2h-guess-input" type="text" placeholder="Enter player name..." autocomplete="off">
+          <div id="h2h-suggestions" class="suggestions"></div>
+        </div>
+        <button id="h2h-guess-btn">Guess</button>
+      </div>
+
+      <div class="h2h-status" id="h2h-status"></div>
+
+      <div class="h2h-actions h2h-skip-row" id="h2h-skip-row">
+        <button class="h2h-secondary" id="h2h-skip">Vote to skip</button>
+      </div>
+
+      <div class="h2h-feed" id="h2h-feed"></div>
+
+      <button class="link-btn h2h-leave" id="h2h-leave-match">← Leave match</button>
+    </section>
+
+    <!-- Final scoreboard. -->
+    <section class="h2h-screen" data-screen="result" hidden>
+      <h2 class="h2h-title" id="h2h-result-title">Match over</h2>
+      <p class="h2h-sub" id="h2h-result-sub"></p>
+      <ul class="h2h-roster" id="h2h-final-scores"></ul>
+      <div class="h2h-actions">
+        <button class="h2h-primary" id="h2h-rematch" hidden>Rematch</button>
+        <button class="h2h-secondary" id="h2h-share">Copy result</button>
+      </div>
+      <p class="h2h-hint" id="h2h-result-hint"></p>
+      <button class="link-btn h2h-back" data-h2h-exit>← Back to the daily game</button>
+    </section>
+
+  </div><!-- /#h2h-view -->
 
   <footer class="site-footer">
     <a href="/about.html">About</a>
@@ -195,6 +426,13 @@
 <div class="modal-overlay" id="info-modal">
   <div class="modal">
     <button class="modal-close" data-close="info-modal">×</button>
+
+    <div class="info-tabs" id="info-tabs">
+      <button class="info-tab active" data-info-tab="help">How to play</button>
+      <button class="info-tab" data-info-tab="stats">Statistics</button>
+    </div>
+
+    <div class="info-pane" id="info-pane-help">
     <!-- <h2>How to Play</h2> -->
     <!-- <p>A mystery athlete's season-by-season stats are shown. Guess who it is!</p>
     <ul>
@@ -223,32 +461,28 @@
       <li><strong>To be the mystery player</strong> — <strong class="elig-sport nba">NBA</strong> needs <strong>1+ season</strong> hitting the <strong>Min PPG szn</strong> value with that team </li>
     </ul>
     <p><button type="button" class="link-btn" id="info-feedback-link">Report an issue / Make a suggestion</button></p>
-  </div>
-</div>
+    </div><!-- /#info-pane-help -->
 
-<!-- Stats modal -->
-<div class="modal-overlay" id="stats-modal">
-  <div class="modal">
-    <button class="modal-close" data-close="stats-modal">×</button>
-    <h2>Statistics</h2>
-    <div class="stats-sport-tabs" id="stats-sport-tabs">
-      <button class="stats-sport-tab" data-stats-sport="nba">NBA</button>
-      <button class="stats-sport-tab" data-stats-sport="mlb">MLB</button>
-      <button class="stats-sport-tab" data-stats-sport="nfl">NFL</button>
-      <button class="stats-sport-tab" data-stats-sport="nhl">NHL</button>
-    </div>
-    <div class="stats-sport-tabs" id="stats-pool-tabs">
-      <button class="stats-sport-tab" data-stats-pool="active">Active</button>
-      <button class="stats-sport-tab" data-stats-pool="alltime">All-Time</button>
-    </div>
-    <div class="stats-section">
-      <h3>Daily</h3>
-      <div class="stats-grid" id="stats-daily"></div>
-    </div>
-    <div class="stats-section">
-      <h3>Infinite</h3>
-      <div class="stats-grid" id="stats-infinite"></div>
-    </div>
+    <div class="info-pane" id="info-pane-stats" hidden>
+      <div class="stats-sport-tabs" id="stats-sport-tabs">
+        <button class="stats-sport-tab" data-stats-sport="nba">NBA</button>
+        <button class="stats-sport-tab" data-stats-sport="mlb">MLB</button>
+        <button class="stats-sport-tab" data-stats-sport="nfl">NFL</button>
+        <button class="stats-sport-tab" data-stats-sport="nhl">NHL</button>
+      </div>
+      <div class="stats-sport-tabs" id="stats-pool-tabs">
+        <button class="stats-sport-tab" data-stats-pool="active">Active</button>
+        <button class="stats-sport-tab" data-stats-pool="alltime">All-Time</button>
+      </div>
+      <div class="stats-section">
+        <h3>Daily</h3>
+        <div class="stats-grid" id="stats-daily"></div>
+      </div>
+      <div class="stats-section">
+        <h3>Infinite</h3>
+        <div class="stats-grid" id="stats-infinite"></div>
+      </div>
+    </div><!-- /#info-pane-stats -->
   </div>
 </div>
 
@@ -281,6 +515,10 @@
 </div>
 
 <script src="app.js"></script>
+<!-- Ably realtime (head-to-head lobbies). Loaded async and only actually used
+     once a player opens Play a Friend, so it never blocks the daily game. -->
+<script async src="https://cdn.ably.com/lib/ably.min-2.js"></script>
+<script src="h2h.js"></script>
 <!-- Vercel Web Analytics -->
 <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
 <script defer src="/_vercel/insights/script.js"></script>

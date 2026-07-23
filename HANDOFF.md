@@ -7,9 +7,11 @@ A daily sports trivia game: players see a mystery athlete's season-by-season sta
 ```
 athletele/
 ├── web/                      ← Vercel serves this as site root
-│   ├── index.html            (game UI, meta tags, AdSense, analytics)
-│   ├── app.js                (all game logic — ~1570 lines)
+│   ├── index.html            (game UI + #solo-view / #h2h-view, meta tags, AdSense)
+│   ├── app.js                (single-player game logic)
+│   ├── h2h.js                (head-to-head lobby + match engine)
 │   ├── style.css             (CSS-variable theming, light/dark)
+│   ├── h2h.css               (head-to-head styles, same variables)
 │   ├── about.html, privacy.html   (AdSense-required content pages)
 │   ├── ads.txt, robots.txt, sitemap.xml, manifest.json
 │   ├── logos/                (self-hosted logos ESPN's CDN lacks)
@@ -17,6 +19,13 @@ athletele/
 │   │   ├── nfl-hou-oilers.png  (500x500 RGBA)
 │   │   └── nfl-bal-colts.png   (500x500 RGBA)
 │   └── data/{nba,mlb,nfl,nhl}.json   (all player data, loaded lazily)
+├── api/                      (Vercel serverless functions)
+│   ├── stats.js, record.js   (daily community counters)
+│   ├── ably-token.js         (scoped Ably tokens for H2H lobbies)
+│   ├── h2h-state.js          (H2H rejoin snapshot)
+│   └── h2h-lobbies.js        (public lobby directory)
+├── lib/                      (shared by functions; outside /api so it isn't routed)
+│   ├── redis.js, h2h.js, localenv.js, profanity.js
 ├── fetch_*.py / build_*.py   (data scrapers — dev-time only, committed)
 └── vercel.json               (outputDirectory: web, cleanUrls)
 ```
@@ -132,6 +141,136 @@ Currently pinned: **2026-07-21** (all 8 slots, matching what was live pre-deploy
 
 `DAILY_SEED_VERSION` (currently 3) salts the seed — bump it to re-roll every daily.
 
+## Head-to-head ("Play a Friend")
+
+A live multiplayer race: everyone sees the same mystery athlete, first to the
+target score wins. Entered via the two-people button in the header, left of the
+title. It's a **view swap inside index.html** (`#solo-view` / `#h2h-view`), not a
+separate page — a real navigation would re-download the sport's JSON (up to 32MB
+for MLB).
+
+### Transport
+- **Ably pub/sub** (`cdn.ably.com/lib/ably.min-2.js`, loaded `async`). One channel
+  per lobby: `athletele:h2h:{CODE}`.
+- Clients authenticate via `authUrl: /api/ably-token`, which mints a one-hour
+  token scoped to that single channel with publish/subscribe/presence only. The
+  root `ABLY_API_KEY` is a **Sensitive** Vercel env var and never reaches the
+  browser. Sensitive vars can't exist in Vercel's Development environment, so
+  local dev needs its own key in `.env.local` (see `.env.example`) — `lib/localenv.js`
+  reads that file directly because `vercel dev`'s env handling varies by link mode.
+- **Lobby state rides on Ably presence** — the host's presence payload carries the
+  match settings, so joiners read parameters straight off the roster and the
+  waiting room needs no server state at all.
+
+### The engine
+One client drives round transitions: the earliest-joined member still present.
+Everyone derives it identically from the roster, so if the engine closes its tab
+the next player takes over with no handover message. Two consequences:
+- Roster order **must** be identical on every client. It sorts by a `joinedAt`
+  stamped into the presence payload at enter (Ably's own member timestamp is
+  refreshed by `presence.update()`, which reshuffled the roster — and therefore
+  the engine — whenever the host edited settings).
+- The answer queue is drawn up front and broadcast with `match-start`, so any
+  client can take over already knowing what comes next.
+
+Browsers throttle timers in hidden tabs, so every countdown reads the clock
+against a deadline rather than counting ticks, and if the engine goes silent for
+3s past a deadline any other client closes the transition out. `seenRounds` /
+`endedRounds` make the resulting duplicate publishes idempotent.
+
+### Round shape
+60s per player · team rows reveal at 20s / 40s / 50s (max 3) · wrong guess locks
+you out for the host's cooldown (default 5s) · **the final 10s lift cooldowns
+entirely** · unanimous vote to skip · first correct answer takes the round and
+ends it for everyone · 10s between rounds (7s before the final scoreboard), with
+the finished stat line left on screen fully revealed. If only one player remains,
+the match reveals the answer, counts down, and closes the lobby.
+
+`revealsDueAt()` and `isRapid()` exist as named functions so the schedule can be
+tested without running a live 60-second round.
+
+### Reveal order (`h2hRevealOrder`)
+Stricter than the daily game's:
+- The **50s reveal is always the most recent season**, so the last thing shown is
+  the team they play for now — and the first two reveals therefore skip that team
+  entirely (including earlier stints with the same club).
+- With a team filter on, the **first** reveal confirms the selected franchise, the
+  same courtesy `teamFirstRevealOrder` extends in the daily game.
+- The second reveal prefers a team not already shown.
+- Careers of one or two seasons can't satisfy any of this and fall back to the
+  daily ordering. A single-franchise career falls back to revealing earlier
+  seasons with that same team rather than revealing nothing.
+
+The order is computed **once by the engine** and shipped inside `round-start`.
+Computing it per-client gave every player a different sequence off their own
+`Math.random()`.
+
+### Public lobbies
+`api/h2h-lobbies.js` keeps the directory in **one Redis hash**
+(`athletele:h2h:public`, field = lobby code), so listing it is a single command
+rather than a key scan. A public host re-registers every 30s while sitting in the
+lobby; entries that stop refreshing for 75s are dropped and swept on the next
+read, which is what stops a host who closed their tab from haunting the list
+forever. Lobbies unregister on match start and re-register on returning to the
+lobby, so **every row in the directory is joinable**. Full lobbies are filtered
+out server-side.
+
+Nothing from the client is trusted: `sanitizeEntry` rebuilds a known shape with
+sports/pools validated against allow-lists and every number clamped.
+
+**Capacity** is enforced by the joiners. Roster order is identical on every
+client, so anyone sitting beyond `settings.limit` recognises it's them and steps
+back out with "That lobby is full." The host is index 0 and never bounces.
+
+**Names** — `lib/profanity.js` checks the host's display name when a *public*
+lobby registers (server-side, so it can't be skipped from the browser). It folds
+leetspeak, strips spacing and accents, and collapses stretched letters, then
+matches a blocklist. A second pass fully flattens repeated letters to catch
+"fuuuuuck", but only against blocklist entries with no doubled letters — otherwise
+"Bob" would match "boob". `FALSE_POSITIVES` protects Scunthorpe, Hancock,
+Analyst, Essex and friends, and is flattened alongside the name for the second
+pass. Private lobbies and in-lobby display are untouched. This is a speed bump,
+not a wall; extend the list rather than reaching for a dependency.
+
+### Lobby as the hub
+Rematch returns everyone to the **lobby**, not straight into another match. The
+host's settings controls (`#h2h-settings-panel`) are physically moved into the
+lobby screen while hosting, so sliders can be tweaked between games without
+tearing the lobby down and re-inviting anyone; changes broadcast on a debounced
+presence update. Non-hosts see the same settings as read-only tiles. The host can
+remove a player with the `×` on their roster row (broadcast `kick`, each client
+checks whether it's the target — Ably has no per-member addressing).
+
+### Timers must be cleared when a match object is replaced
+`state.match` holds `ticker`, `interTimer` and `soundTimer`. Replacing the object
+without clearing them orphans live intervals that keep counting to a dead
+deadline — which shipped once as 3-2-1 countdown audio firing at random, minutes
+later, while sitting in the lobby. **Always** go through `clearMatchTimers(m)`;
+it's called from `onMatchStart`, `onMatchEnd`, `onToLobby`, `tryResume` and
+`closeH2H`.
+
+Message handlers are wrapped in `once()`, which dedupes on the Ably message id —
+a repeat delivery had been showing your own guess twice in your feed while
+opponents saw it once.
+
+### Rejoin
+`api/h2h-state.js` stores one snapshot per round transition in Redis
+(`athletele:h2h:{CODE}:state`, 4h TTL) — roughly ten commands per match. Timing is
+stored as an **absolute server deadline and read back as a remaining duration**,
+so no client ever has to reconcile its clock with anyone else's. On joining, a
+client fetches the snapshot and, if a match is in progress, reconstructs
+`startedAt` from the remaining time and resumes mid-round with its score intact.
+Every snapshot call swallows its errors: **a live match never depends on Redis.**
+
+### Isolation from the daily game
+H2H holds its own settings and never mutates the single-player view. That works
+because pool selection takes an explicit config — `getPool(sport, cfg)`,
+`getGuessPool(sport, cfg)`, `passesEraTeamFilter(p, cfg)`,
+`alltimeSolutionEligible(sport, p, cfg)`, `teamScopedEligible(sport, p, family, cfg)`
+— defaulting to `currentCfg()` (the live solo selection) when omitted. Likewise
+`renderTable(player, view)` takes a target/reveal-state object, defaulting to
+`soloTableView()`. Omitting the argument preserves every original call site.
+
 ## Deployment & ops
 - Vercel (Hobby), auto-deploys from `main`. Root dir = `web`. Vercel Web Analytics + Google AdSense (ca-pub-5624201392516358, EU consent CMP).
 - Rebuild data by rerunning the relevant `fetch_*.py`, then hard-refresh. **`app.js`/`style.css` are cached aggressively by the browser** — a plain reload may serve stale JS/CSS after an edit; force-reload when verifying.
@@ -143,10 +282,30 @@ Currently pinned: **2026-07-21** (all 8 slots, matching what was live pre-deploy
 - Info modal documents eligibility; sport labels are colored per-sport via `--sport-{nba,nfl,mlb,nhl}` (theme-aware) and the `.elig-sport` classes.
 - `.decade-row` uses `flex-wrap: wrap` so Era / Team / Min PPG don't overflow on mobile.
 
+## Gotcha: a missing element used to take down the whole game
+
+Listener registrations run at the **top level** of `app.js`, so
+`document.getElementById("x").addEventListener(...)` on an element that no longer
+exists throws and aborts the rest of the file — including the `loadAndStart()`
+call on the last line. The page renders but stays empty, with no console error
+visible unless you're watching from before load. This shipped once: commenting
+out the top banner removed `#banner-feedback-link` and broke the live site, and
+clicking a sport tab "fixed" it only because those listeners are registered
+earlier and survive.
+
+Use the `on(id, event, handler)` helper for anything bound by id — it warns to the
+console and carries on instead of throwing.
+
 ## Known open items
 - ~70 NFL players (mostly 1970s) and 26 pre-1999 multi-team seasons still show "2TM" (one team had no skill stats).
 - Nickname guessing not supported ("Slick Leonard" is stored as "Bob Leonard").
 - NHL has no conference logos (text badges only).
 - `nba-sea.png` is a WebP with a `.png` extension and is 500x531, not square. Renders fine (browsers sniff content) but is inconsistent with the two NFL historical logos.
 - Only HOU/BAL have year-aware historical logos; other relocated franchises still show the modern logo for old seasons.
-- Daily pins stop after 2026-07-22.
+- Daily pins stop after 2026-07-23.
+- H2H: a dropped player takes ~5–8s to leave the roster (Ably presence timeout, no
+  heartbeat), so a unanimous skip can briefly wait on someone who already left.
+- H2H: per-sport All-Time sliders exist for NBA only (Min PPG). NFL/MLB/NHL reuse
+  their fixed career bars.
+- H2H: no fewer-rows scoring bonus yet; every solve is worth 1.
+- H2H answers are visible in devtools — deliberate, it's a play-with-friends mode.
