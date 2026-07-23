@@ -1544,6 +1544,13 @@ on("min-ppg-filter", "change", (e) => {
 // ── Modals ─────────────────────────────────────────────────────────────────
 function openModal(id) { document.getElementById(id).classList.add("open"); }
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+function openFeedbackModal(type) {
+  const sportEl = document.getElementById("feedback-sport");
+  if (sportEl) sportEl.value = currentSport.toUpperCase();
+  const typeEl = document.getElementById("feedback-type");
+  if (typeEl) typeEl.value = type || typeEl.value || "suggestion";
+  openModal("feedback-modal");
+}
 
 // ── Theme toggle ───────────────────────────────────────────────────────────
 const themeBtn = document.getElementById("theme-btn");
@@ -1566,8 +1573,7 @@ updateThemeBtn();
 on("info-btn", "click", () => openModal("info-modal"));
 on("info-feedback-link", "click", () => {
   closeModal("info-modal");
-  document.getElementById("feedback-sport").value = currentSport.toUpperCase();
-  openModal("feedback-modal");
+  openFeedbackModal();
 });
 let statsSport = "nba";
 let statsPool = "active";
@@ -1622,15 +1628,11 @@ function renderStatsModal() {
     cell(iStreak.bestStreak || 0, "Best Streak");
 }
 on("feedback-btn", "click", () => {
-  document.getElementById("feedback-sport").value = currentSport.toUpperCase();
-  openModal("feedback-modal");
+  openFeedbackModal();
 });
 on("banner-feedback-link", "click", (e) => {
   e.preventDefault();
-  document.getElementById("feedback-sport").value = currentSport.toUpperCase();
-  const typeSel = document.getElementById("feedback-type");
-  if (typeSel) typeSel.value = "suggestion";
-  openModal("feedback-modal");
+  openFeedbackModal("bug");
 });
 document.querySelectorAll(".modal-close").forEach((btn) => btn.addEventListener("click", () => closeModal(btn.dataset.close)));
 document.querySelectorAll(".modal-overlay").forEach((overlay) => overlay.addEventListener("click", (e) => { if (e.target === overlay) closeModal(overlay.id); }));
