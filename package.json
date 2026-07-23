@@ -4,6 +4,7 @@
   "private": true,
   "description": "Athletele daily sports guessing game — serverless community counters",
   "dependencies": {
+    "ably": "^2.25.0",
     "redis": "^4.7.0"
   }
 }

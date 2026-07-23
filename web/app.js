@@ -30,6 +30,12 @@ const DAILY_OVERRIDES = {
   "2026-07-22|nfl|alltime": "Ron Jessie",
   "2026-07-22|nhl|active": "Dmitri Voronkov",
   "2026-07-22|nhl|alltime": "Devante Smith-Pelly",
+
+  "2026-07-23|nba|alltime": "Stephon Marbury",
+  "2026-07-23|nba|active": "Payton Pritchard",
+  "2026-07-23|nfl|active": "Justin Fields",
+  "2026-07-23|mlb|alltime": "Mark Teixeira",
+
 };
 
 // ── Team logo banks (grouped by conference → division; each conference = 1 row) ──
