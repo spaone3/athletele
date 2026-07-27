@@ -723,8 +723,15 @@ function getPool(sport, cfg) {
 // Valid-guess pool: which names the player is allowed to type / see suggested.
 // Always a superset of the solution pool:
 //   • team selected — ANY player who ever played for that franchise.
-//   • NBA All-Time  — any player with a single 10+ PPG season (the answer still
-//     needs 5 such seasons; see alltimeSolutionEligible).
+//   • NBA All-Time  — any player with a single season at the Min PPG threshold
+//     (the answer still needs 5 such seasons; see alltimeSolutionEligible).
+//     The threshold MUST fall with cfg.minPpg: it was hardcoded to 10, so
+//     lowering Min PPG to 5 or 0 grew the *solution* pool to include sub-10-PPG
+//     role players (Jeff Foster, Boban Marjanović, Larry Sanders, …) while the
+//     guess pool stayed at 10+ — making them unguessable ANSWERS, since
+//     submitGuess silently rejects any name outside this pool. 10 stays as a
+//     floor so raising Min PPG never shrinks the autocomplete below what it
+//     historically was; lowering it opens the pool up to match the new answers.
 //   • otherwise     — matches the solution pool.
 function getGuessPool(sport, cfg) {
   cfg = cfg || currentCfg();
@@ -733,8 +740,9 @@ function getGuessPool(sport, cfg) {
   const all = datasets[sport]?.players || [];
   if (teamMode) return all.filter((p) => passesEraTeamFilter(p, cfg));
   if (isAlltime && sport === "nba") {
+    const guessThreshold = Math.min(cfg.minPpg, 10);
     return all.filter((p) =>
-      p.seasons.some((s) => (s.pts || 0) >= 10) && passesEraTeamFilter(p, cfg));
+      p.seasons.some((s) => (s.pts || 0) >= guessThreshold) && passesEraTeamFilter(p, cfg));
   }
   return getPool(sport, cfg);
 }
