@@ -297,9 +297,19 @@ out server-side.
 Nothing from the client is trusted: `sanitizeEntry` rebuilds a known shape with
 sports/pools validated against allow-lists and every number clamped.
 
-**Capacity** is enforced by the joiners. Roster order is identical on every
-client, so anyone sitting beyond `settings.limit` recognises it's them and steps
-back out with "That lobby is full." The host is index 0 and never bounces.
+**Capacity** is enforced by the **host**, in `refreshRoster`: when the host's
+roster exceeds its own `settings.limit`, it kicks the members past the limit
+(reusing the `kick` broadcast with `reason: "full"`, which the target renders as
+"That lobby is full."). Members are ordered identically everywhere by `joinedAt`
+and the host is index 0, so `state.members.slice(limit)` is exactly the excess
+and the host never kicks itself.
+
+  ⚠️ **Do NOT move this back to joiner-side self-eviction.** An earlier version
+  had each joiner bounce itself when `state.members.length > state.settings.limit`
+  — but a joiner's `settings.limit` is the default **2** until the host's settings
+  finish propagating over presence, so it was ejecting the 3rd+ player from an
+  8-max lobby (the "won't let more than 2 join" bug). Only the host reliably knows
+  the true limit, so only the host may enforce it.
 
 **Names** — `lib/profanity.js` checks the host's display name when a *public*
 lobby registers (server-side, so it can't be skipped from the browser). It folds

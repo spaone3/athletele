@@ -641,17 +641,20 @@
           if (changedSport) beginReadiness();
         }
       }
-      // Capacity is enforced by the joiners themselves: the roster order is
-      // identical on every client, so anyone sitting beyond the limit knows
-      // it's them and steps back out. The host is index 0 and never bounces.
-      const limit = state.settings.limit || 8;
-      if (!state.match && state.members.length > limit) {
-        const myIndex = state.members.findIndex((x) => x.clientId === state.me.id);
-        if (myIndex >= limit) {
-          closeH2H();
-          openH2H("home");
-          showError("h2h-home-error", "That lobby is full.");
-          return;
+      // Capacity is enforced by the HOST, not by joiners. The host is the only
+      // client that reliably knows both the true limit (its own setting) and the
+      // full roster, so it kicks anyone beyond the limit. An earlier version had
+      // joiners bounce themselves against their *adopted* limit — but that copy
+      // defaults to 2 until the host's settings sync, so it was ejecting the 3rd+
+      // player from an 8-max lobby. Members are ordered identically everywhere
+      // (by joinedAt), and the host is index 0, so slicing past the limit keeps
+      // the earliest players and the host.
+      if (state.isHost && !state.match) {
+        const limit = state.settings.limit || 8;
+        if (state.members.length > limit) {
+          state.members.slice(limit).forEach((m) => {
+            if (m.clientId !== state.me.id) send("kick", { target: m.clientId, reason: "full" });
+          });
         }
       }
 
@@ -2015,7 +2018,9 @@
       return;
     }
     closeH2H();
-    showError("h2h-home-error", "The host removed you from the lobby.");
+    showError("h2h-home-error", d.reason === "full"
+      ? "That lobby is full."
+      : "The host removed you from the lobby.");
     openH2H("home");
   }
 
