@@ -50,6 +50,7 @@ function sanitizeEntry(body, code) {
     cooldown: clampInt(s.cooldown, 0, 15, 5),
     players: clampInt(body.players, 1, 8, 1),
     limit: clampInt(body.limit, 2, 8, 2),
+    started: body.started === true, // match in progress — joinable, shown "in progress"
     updatedAt: Date.now(),
   };
 }

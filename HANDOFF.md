@@ -287,12 +287,24 @@ Computing it per-client gave every player a different sequence off their own
 ### Public lobbies
 `api/h2h-lobbies.js` keeps the directory in **one Redis hash**
 (`athletele:h2h:public`, field = lobby code), so listing it is a single command
-rather than a key scan. A public host re-registers every 30s while sitting in the
-lobby; entries that stop refreshing for 75s are dropped and swept on the next
-read, which is what stops a host who closed their tab from haunting the list
-forever. Lobbies unregister on match start and re-register on returning to the
-lobby, so **every row in the directory is joinable**. Full lobbies are filtered
-out server-side.
+rather than a key scan. A public host re-registers every 30s; entries that stop
+refreshing for 75s are dropped and swept on the next read, which is what stops a
+host who closed their tab from haunting the list forever. Full lobbies
+(`players >= limit`) are filtered out server-side.
+
+**In-progress lobbies stay listed and joinable.** A public lobby remains in the
+directory while its match runs (registration carries `started: true`, shown as an
+"In progress" badge) as long as it isn't full. Clicking it joins the running
+match: `enterLobby` → `beginReadiness` → `tryResume`, which reads the rejoin
+snapshot and drops the newcomer into the current round with 0 points (they score
+normally from there; the engine adds unseen ids in `onGuess`). `listable()`
+therefore accepts both the `lobby` and `game` screens; it delists on the result
+screen. Lifecycle: waiting (`started:false`) → Start keeps it listed
+(`started:true`) → match end delists (`onMatchEnd` stops the heartbeat +
+unregisters) → rematch returns to the lobby and re-lists (`started:false`).
+Capacity is enforced by the host during the match too (the `!state.match` guard
+was removed), so two people racing into the last slot can't push a live lobby
+over its limit.
 
 Nothing from the client is trusted: `sanitizeEntry` rebuilds a known shape with
 sports/pools validated against allow-lists and every number clamped.

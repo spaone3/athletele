@@ -196,7 +196,6 @@
   function closeH2H() {
     stopDirectoryHeartbeat();
     unregisterLobby();
-    if (isEngine()) track("match_started");
     clearMatchTimers(state.match);
     state.match = null;
     leaveChannel();
@@ -649,7 +648,10 @@
       // player from an 8-max lobby. Members are ordered identically everywhere
       // (by joinedAt), and the host is index 0, so slicing past the limit keeps
       // the earliest players and the host.
-      if (state.isHost && !state.match) {
+      // Enforced during the match too, not just in the lobby — a public lobby
+      // stays joinable while playing, so two people racing into the last slot
+      // could push it over the limit and the host trims the overflow.
+      if (state.isHost) {
         const limit = state.settings.limit || 8;
         if (state.members.length > limit) {
           state.members.slice(limit).forEach((m) => {
@@ -884,11 +886,14 @@
   const DIRECTORY_HEARTBEAT_MS = 30000;
   let directoryTimer = null;
 
+  // A public lobby is advertised both in its waiting room AND while its match is
+  // running (listed "in progress"), so people can drop into a live game. It is
+  // NOT listed on the result screen (match over) or after leaving. Full lobbies
+  // are hidden server-side, so listable() doesn't need to check capacity.
   function listable() {
     return !!state.code && state.isHost &&
       state.settings.visibility === "public" &&
-      state.screen === "lobby" &&
-      !state.match;
+      (state.screen === "lobby" || state.screen === "game");
   }
 
   function registerLobby() {
@@ -903,6 +908,7 @@
         settings: state.settings,
         players: state.members.length || 1,
         limit: state.settings.limit,
+        started: !!state.match,
       }),
     })
       .then((r) => r.json())
@@ -985,6 +991,12 @@
       const host = document.createElement("span");
       host.className = "h2h-lobby-host";
       host.textContent = e.host + "'s lobby";
+      if (e.started) {
+        const live = document.createElement("span");
+        live.className = "h2h-lobby-live";
+        live.textContent = "In progress";
+        host.appendChild(live);
+      }
       const specs = document.createElement("span");
       specs.className = "h2h-lobby-specs";
       specs.textContent = specLine(e);
@@ -1157,9 +1169,7 @@
   });
 
   function onMatchStart(d) {
-    // Withdraw from the directory — a match in progress isn't joinable.
-    stopDirectoryHeartbeat();
-    unregisterLobby();
+    if (isEngine()) track("match_started");
     clearMatchTimers(state.match);
     state.settings = Object.assign(defaultSettings(), d.settings || {});
     saveSession(); // the match locked in these settings — persist them for a reload
@@ -1168,6 +1178,12 @@
     for (const m of state.members) state.match.scores[m.clientId] = 0;
     showScreen("game");
     renderGameSpecs();
+    // A public lobby stays in the directory while its match runs, listed as
+    // "in progress" — people can still drop into the current round (via the
+    // rejoin snapshot) as long as there's an open slot. The heartbeat keeps
+    // running now that listable() accepts the game screen; re-arm it because the
+    // screen just changed.
+    startDirectoryHeartbeat();
     // Wipe the previous match's stat line — otherwise the last player from the
     // old game sits on screen through the whole lead-in.
     $("h2h-stats-head").innerHTML = "";
@@ -1919,6 +1935,12 @@
     const m = state.match;
     if (!m) return;
     clearMatchTimers(m);
+    // The match is over and we're headed to the result screen, which isn't
+    // listable — pull the lobby from the directory now rather than letting it
+    // sit there "in progress" until the heartbeat goes stale. It re-lists if the
+    // host rematches back to the lobby.
+    stopDirectoryHeartbeat();
+    if (state.isHost) unregisterLobby();
     m.scores = d.scores || m.scores;
 
     const rows = state.members.map((mem) => ({
