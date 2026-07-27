@@ -176,6 +176,9 @@
   function showScreen(name) {
     state.screen = name;
     for (const key in screens) screens[key].hidden = key !== name;
+    // The public directory is only kept live while it's on screen.
+    if (name === "browse") startBrowsePolling();
+    else stopBrowsePolling();
   }
 
   function openH2H(initialScreen) {
@@ -195,6 +198,7 @@
 
   function closeH2H() {
     stopDirectoryHeartbeat();
+    stopBrowsePolling();
     unregisterLobby();
     clearMatchTimers(state.match);
     state.match = null;
@@ -1020,21 +1024,53 @@
       lobbies.length + (lobbies.length === 1 ? " lobby" : " lobbies") + " open";
   }
 
-  function loadPublicLobbies() {
-    showError("h2h-browse-error", "");
-    $("h2h-browse-hint").textContent = "Loading…";
+  // The directory is polled while the browse screen is open, so counts,
+  // in-progress status, and lobbies coming and going all update live rather than
+  // showing a stale one-shot snapshot (which is what made a started lobby look
+  // like it "disappeared" and a fresh lobby look absent until a manual refresh).
+  const BROWSE_POLL_MS = 4000;
+  let browseTimer = null;
+  let browseFetching = false;
+  let lastLobbySig = null;
+
+  function loadPublicLobbies(isPoll) {
+    if (browseFetching) return Promise.resolve();     // don't stack requests
+    browseFetching = true;
+    if (!isPoll) {
+      showError("h2h-browse-error", "");
+      $("h2h-browse-hint").textContent = "Loading…";
+      lastLobbySig = null; // force a render on an explicit open/refresh
+    }
     return fetch("/api/h2h-lobbies")
       .then((r) => r.json())
-      .then((d) => renderLobbyList((d && d.lobbies) || [], d && d.degraded))
-      .catch(() => renderLobbyList([], true));
+      .then((d) => {
+        const lobbies = (d && d.lobbies) || [];
+        // Only touch the DOM when something actually changed — otherwise a poll
+        // mid-hover would rebuild the list and swallow a click.
+        const sig = JSON.stringify(lobbies.map((l) =>
+          [l.code, l.players, l.limit, l.started].join(":")).concat(d && d.degraded ? "DEG" : ""));
+        if (sig !== lastLobbySig) {
+          lastLobbySig = sig;
+          renderLobbyList(lobbies, d && d.degraded);
+        }
+      })
+      .catch(() => { if (!isPoll) renderLobbyList([], true); })
+      .finally(() => { browseFetching = false; });
   }
 
-  $("h2h-browse").addEventListener("click", () => {
-    showScreen("browse");
-    loadPublicLobbies();
-  });
+  function startBrowsePolling() {
+    stopBrowsePolling();
+    loadPublicLobbies(false);
+    browseTimer = setInterval(() => loadPublicLobbies(true), BROWSE_POLL_MS);
+  }
 
-  $("h2h-refresh-lobbies").addEventListener("click", loadPublicLobbies);
+  function stopBrowsePolling() {
+    clearInterval(browseTimer);
+    browseTimer = null;
+  }
+
+  $("h2h-browse").addEventListener("click", () => showScreen("browse"));
+  $("h2h-refresh-lobbies").addEventListener("click", () => loadPublicLobbies(false));
   $("h2h-browse-back").addEventListener("click", () => showScreen("home"));
 
   // ── Rejoin snapshot ──────────────────────────────────────────────────────

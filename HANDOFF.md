@@ -292,6 +292,13 @@ refreshing for 75s are dropped and swept on the next read, which is what stops a
 host who closed their tab from haunting the list forever. Full lobbies
 (`players >= limit`) are filtered out server-side.
 
+**The browse screen polls the directory live** (every 4s while open, via
+`startBrowsePolling` hooked into `showScreen`). It renders only when the lobby
+set actually changes (signature check) so a poll can't rebuild the list mid-click.
+Without this the list was a one-shot snapshot: a freshly-created lobby looked
+absent until a manual refresh, and a lobby that started a match looked like it
+"disappeared" — both were just stale DOM, which is what the polling fixes.
+
 **In-progress lobbies stay listed and joinable.** A public lobby remains in the
 directory while its match runs (registration carries `started: true`, shown as an
 "In progress" badge) as long as it isn't full. Clicking it joins the running
