@@ -624,10 +624,25 @@
         const prev = byId.get(m.clientId);
         if (!prev || (m.timestamp || 0) >= (prev.timestamp || 0)) byId.set(m.clientId, m);
       }
-      // Order must be identical on every client — the engine is derived from it.
-      // joinedAt lives in the payload so all clients read the same values; the
-      // clientId tie-break makes the result total even if two clocks agree.
+      // Order must be identical on every client — the engine (members[0]) is
+      // derived from it, and the whole design assumes the engine IS the host
+      // (only the host has the Start/Rematch buttons, and those are gated on
+      // isEngine()). So anchor the host to index 0 explicitly rather than trusting
+      // joinedAt to make them the earliest. joinedAt is a device-local Date.now()
+      // stamp carried in the payload: every client reads the same values (so the
+      // ordering is consistent), but a joiner whose clock runs behind the host's
+      // gets a SMALLER joinedAt and would sort ahead of the host — becoming the
+      // engine. The host would then click Start and nothing happened, because
+      // isEngine() was false for them and the real engine (a joiner) has no Start
+      // button: the lobby could never start. With no host present (the host left),
+      // no member is flagged, so this falls straight back to joinedAt ordering and
+      // the earliest remaining member takes over the engine — failover intact.
+      // joinedAt still orders non-hosts (and keeps capacity's "host is index 0"
+      // slice honest); the clientId tie-break makes the result total.
       state.members = [...byId.values()].sort((a, b) => {
+        const ah = a.data && a.data.host ? 0 : 1;
+        const bh = b.data && b.data.host ? 0 : 1;
+        if (ah !== bh) return ah - bh;
         const aj = (a.data && a.data.joinedAt) || 0;
         const bj = (b.data && b.data.joinedAt) || 0;
         if (aj !== bj) return aj - bj;
