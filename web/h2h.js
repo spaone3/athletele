@@ -283,7 +283,7 @@
     clearTimeout(settingsPush);
     settingsPush = setTimeout(() => {
       // Changing sport invalidates readiness — ours and everyone else's.
-      state.ready = !!datasets[state.settings.sport];
+      state.ready = datasetReady(state.settings.sport, state.settings.pool === "alltime");
       updatePresence().then(() => { refreshRoster(); beginReadiness(); });
     }, 250);
   }
@@ -418,10 +418,11 @@
   function refreshPoolSize() {
     const el = $("h2h-poolsize");
     const sport = state.settings.sport;
+    const needFull = state.settings.pool === "alltime";
     const token = ++poolSizeToken;
-    if (!datasets[sport]) {
+    if (!datasetReady(sport, needFull)) {
       el.textContent = "Loading " + sport.toUpperCase() + " players…";
-      ensureDataset(sport)
+      ensureDataset(sport, needFull)
         .then(() => { if (token === poolSizeToken) refreshPoolSize(); })
         .catch(() => { if (token === poolSizeToken) el.textContent = "Couldn't load " + sport.toUpperCase() + " data."; });
       return;
@@ -600,10 +601,11 @@
   // needs to render players (rejoining a match in progress, for instance).
   function beginReadiness() {
     const sport = state.settings.sport;
-    state.ready = !!datasets[sport];
+    const needFull = state.settings.pool === "alltime";
+    state.ready = datasetReady(sport, needFull);
     updatePresence();
     if (state.ready) return Promise.resolve(true);
-    return ensureDataset(sport)
+    return ensureDataset(sport, needFull)
       .then(() => {
         if (state.code) { state.ready = true; updatePresence(); refreshRoster(); }
         return true;

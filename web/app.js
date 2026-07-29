@@ -1,4 +1,8 @@
 const SPORT_FILES = { nba: "data/nba.json", mlb: "data/mlb.json", nfl: "data/nfl.json", nhl: "data/nhl.json" };
+// Active-only companion files (only is_active players, same schema and order).
+// Loaded by default; the full file above is fetched only when the All-Time pool
+// is selected. See build_active_data.py — regenerate these after a data rebuild.
+const SPORT_ACTIVE_FILES = { nba: "data/nba-active.json", mlb: "data/mlb-active.json", nfl: "data/nfl-active.json", nhl: "data/nhl-active.json" };
 const SPORTS = ["nba", "mlb", "nfl", "nhl"];
 const STORAGE_KEY = "athletele_v1";
 // Bump to re-roll the daily player for every day (past today and forward)
@@ -1448,42 +1452,61 @@ function populateTeamDropdown() {
   sel.value = teamFilter || "";
 }
 
-// Fetch + prepare one sport's dataset, at most once. Concurrent callers share
-// the in-flight request, so a head-to-head lobby joining on the same sport the
-// daily game is already loading doesn't pull the file (up to 32MB) twice.
+// Is the loaded dataset good enough for what the caller needs? The Active-only
+// file covers Active-pool play; anything that reads retired players (the All-Time
+// pool) needs the full file. A loaded full file satisfies every need.
+function datasetReady(sport, needFull) {
+  const d = datasets[sport];
+  return !!d && (d._full || !needFull);
+}
+
+// Fetch + prepare one sport's dataset, at most once per variant. Concurrent
+// callers share the in-flight request, so a head-to-head lobby joining on the
+// same sport the daily game is already loading doesn't pull the file twice.
+//
+// `needFull` picks the file: false → the small Active-only file (the default),
+// true → the full all-time file (fetched only when someone selects All-Time).
+// Loading the full file upgrades the in-memory copy; the Active file never
+// overwrites an already-loaded full one.
 const _datasetPromises = {};
-function ensureDataset(sport) {
-  if (datasets[sport]) return Promise.resolve(datasets[sport]);
-  if (_datasetPromises[sport]) return _datasetPromises[sport];
+function ensureDataset(sport, needFull) {
+  needFull = !!needFull;
+  if (datasetReady(sport, needFull)) return Promise.resolve(datasets[sport]);
+  const variant = needFull ? "full" : "active";
+  const key = sport + ":" + variant;
+  if (_datasetPromises[key]) return _datasetPromises[key];
+  const url = needFull ? SPORT_FILES[sport] : SPORT_ACTIVE_FILES[sport];
   const attempt = (n) =>
-    // Cache-bust: reload the JSON whenever the server has a newer copy.
-    fetch(SPORT_FILES[sport], { cache: "no-cache" })
+    fetch(url)
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then((data) => {
         preprocess(sport, data);
         computeEligibility(sport, data);
-        datasets[sport] = data;
-        return data;
+        data._full = needFull;
+        // Never downgrade: keep a full dataset if one is already in memory.
+        if (!datasets[sport] || (needFull && !datasets[sport]._full)) datasets[sport] = data;
+        return datasets[sport];
       })
       .catch((err) => {
         // Flaky connection or interrupted transfer — retry with backoff (max 3).
         if (n < 3) {
           return new Promise((res) => setTimeout(res, 1000 * (n + 1))).then(() => attempt(n + 1));
         }
-        delete _datasetPromises[sport]; // let a later attempt start clean
+        delete _datasetPromises[key]; // let a later attempt start clean
         throw err;
       });
-  _datasetPromises[sport] = attempt(0);
-  return _datasetPromises[sport];
+  _datasetPromises[key] = attempt(0);
+  return _datasetPromises[key];
 }
 
 function loadAndStart() {
-  if (datasets[currentSport]) {
+  const sport = currentSport;
+  const needFull = currentPool === "alltime";
+  if (datasetReady(sport, needFull)) {
     startGame();
     return;
   }
-  const sport = currentSport;
-  ensureDataset(sport)
+  ensureDataset(sport, needFull)
     .then(() => { if (sport === currentSport) startGame(); })
     .catch(() => {});
 }
@@ -1535,7 +1558,16 @@ document.querySelectorAll("[data-pool]").forEach((el) => {
     document.querySelectorAll("[data-pool]").forEach(b => b.classList.toggle("active", b.dataset.pool === currentPool));
     updateDecadeRowVisibility();
     writeUrlState();
-    startGame();
+    // All-Time needs the full (retired players) file. It isn't shipped by
+    // default, so the first switch into All-Time fetches it, then starts.
+    const needFull = currentPool === "alltime";
+    if (datasetReady(currentSport, needFull)) { startGame(); return; }
+    const sport = currentSport, pool = currentPool;
+    resetGameUI();
+    statusEl.textContent = "Loading players…";
+    ensureDataset(sport, needFull)
+      .then(() => { if (sport === currentSport && pool === currentPool) startGame(); })
+      .catch(() => { if (sport === currentSport && pool === currentPool) statusEl.textContent = "Couldn't load players — check your connection and try again."; });
   });
 });
 
