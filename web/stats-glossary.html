@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stats Glossary – Athletele</title>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("athletele_theme"); } catch (e) {}
+  if (t !== "dark" && t !== "light") {
+    t = (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  }
+  document.documentElement.setAttribute("data-theme", t);
+})();
+</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="canonical" href="https://athletele.com/stats-glossary.html">
+<meta name="description" content="A plain-English glossary of the NBA, NFL, MLB, and NHL stat abbreviations shown in Athletele — PPG, FG%, passing yards, ERA, OPS, save percentage, and every other column explained.">
+<meta name="robots" content="index, follow">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <a class="back-link" href="/">&larr; Back to Athletele</a>
+  <h1>Sports stats glossary</h1>
+
+  <p>Every column in an Athletele stat table, explained in plain English. Basketball and hockey figures are shown as per-season totals or per-game averages depending on the stat; football and baseball figures are season totals. If a shorthand on the table ever throws you, this is the page to keep open in another tab.</p>
+
+  <h2>NBA — basketball</h2>
+  <p>Most NBA figures are <strong>per-game averages</strong> for that season (points, rebounds, assists), while shooting stats are shown both as makes/attempts and as a percentage.</p>
+  <table>
+    <thead><tr><th>Abbr.</th><th>Meaning</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>Age</td><td>Age during the season</td><td>Places the year in a career arc.</td></tr>
+      <tr><td>G</td><td>Games played</td><td>Availability and role that year.</td></tr>
+      <tr><td>GS</td><td>Games started</td><td>Starter vs. bench player.</td></tr>
+      <tr><td>MP</td><td>Minutes per game</td><td>How much they were on the floor.</td></tr>
+      <tr><td>FG / FGA</td><td>Field goals made / attempted</td><td>Shot volume from the floor.</td></tr>
+      <tr><td>FG%</td><td>Field-goal percentage</td><td>Overall shooting efficiency.</td></tr>
+      <tr><td>3P / 3PA</td><td>Three-pointers made / attempted</td><td>Volume from beyond the arc — heavy volume skews modern.</td></tr>
+      <tr><td>3P%</td><td>Three-point percentage</td><td>Outside-shooting accuracy.</td></tr>
+      <tr><td>2P / 2PA</td><td>Two-pointers made / attempted</td><td>Inside and mid-range volume.</td></tr>
+      <tr><td>2P%</td><td>Two-point percentage</td><td>Efficiency on twos.</td></tr>
+      <tr><td>eFG%</td><td>Effective field-goal percentage</td><td>Shooting efficiency that credits threes for the extra point.</td></tr>
+      <tr><td>FT / FTA</td><td>Free throws made / attempted</td><td>How often they got to the line.</td></tr>
+      <tr><td>FT%</td><td>Free-throw percentage</td><td>Accuracy from the line.</td></tr>
+      <tr><td>ORB / DRB / TRB</td><td>Offensive / defensive / total rebounds</td><td>Rebounding profile — bigs post high TRB.</td></tr>
+      <tr><td>AST</td><td>Assists</td><td>Playmaking — high for guards.</td></tr>
+      <tr><td>STL</td><td>Steals</td><td>Perimeter defense and activity.</td></tr>
+      <tr><td>BLK</td><td>Blocks</td><td>Rim protection — high for centers.</td></tr>
+      <tr><td>TOV</td><td>Turnovers</td><td>Ball-handling load and mistakes.</td></tr>
+      <tr><td>PF</td><td>Personal fouls</td><td>How physical or foul-prone they were.</td></tr>
+      <tr><td>PTS</td><td>Points per game</td><td>The headline scoring number.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>NFL — football</h2>
+  <p>Football lines are <strong>season totals</strong>. Which columns are filled tells you the position at a glance: passing for quarterbacks, receiving for receivers and tight ends, rushing for running backs.</p>
+  <table>
+    <thead><tr><th>Abbr.</th><th>Meaning</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>Pos</td><td>Position</td><td>QB, RB, WR, or TE.</td></tr>
+      <tr><td>G</td><td>Games played</td><td>Availability that season.</td></tr>
+      <tr><td>PassAtt</td><td>Pass attempts</td><td>Quarterback volume.</td></tr>
+      <tr><td>PassYds</td><td>Passing yards</td><td>The core quarterback number.</td></tr>
+      <tr><td>PassTD</td><td>Passing touchdowns</td><td>Scoring production through the air.</td></tr>
+      <tr><td>INT</td><td>Interceptions thrown</td><td>Turnovers by a passer.</td></tr>
+      <tr><td>RushAtt</td><td>Rushing attempts</td><td>Carries — running-back workload.</td></tr>
+      <tr><td>RushYds</td><td>Rushing yards</td><td>Ground production.</td></tr>
+      <tr><td>RushTD</td><td>Rushing touchdowns</td><td>Scoring on the ground.</td></tr>
+      <tr><td>Rec</td><td>Receptions</td><td>Catches — receiver and tight-end volume.</td></tr>
+      <tr><td>RecYds</td><td>Receiving yards</td><td>The core receiver number.</td></tr>
+      <tr><td>RecTD</td><td>Receiving touchdowns</td><td>Scoring through the air as a target.</td></tr>
+    </tbody>
+  </table>
+  <p><em>Athletele covers the skill positions — quarterback, running back, wide receiver, and tight end — where these stats tell a clear story.</em></p>
+
+  <h2>MLB — baseball</h2>
+  <p>Baseball splits into two very different stat lines. Hitters and pitchers show different columns, which is usually the first thing to notice.</p>
+
+  <h3>Hitting</h3>
+  <table>
+    <thead><tr><th>Abbr.</th><th>Meaning</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>Age</td><td>Age during the season</td><td>Where the year sits in the career.</td></tr>
+      <tr><td>G</td><td>Games played</td><td>Everyday player vs. part-timer.</td></tr>
+      <tr><td>AB</td><td>At-bats</td><td>Plate volume for the season.</td></tr>
+      <tr><td>R</td><td>Runs scored</td><td>How often they came around to score.</td></tr>
+      <tr><td>H</td><td>Hits</td><td>Total hits on the year.</td></tr>
+      <tr><td>2B / 3B</td><td>Doubles / triples</td><td>Extra-base hits and gap power.</td></tr>
+      <tr><td>HR</td><td>Home runs</td><td>Power output — the headline slugging number.</td></tr>
+      <tr><td>RBI</td><td>Runs batted in</td><td>Run production.</td></tr>
+      <tr><td>SB / CS</td><td>Stolen bases / caught stealing</td><td>Speed and base-running aggression.</td></tr>
+      <tr><td>BB</td><td>Walks (bases on balls)</td><td>Plate discipline.</td></tr>
+      <tr><td>SO</td><td>Strikeouts</td><td>How often they struck out.</td></tr>
+      <tr><td>AVG</td><td>Batting average</td><td>Hits per at-bat — pure contact.</td></tr>
+      <tr><td>OBP</td><td>On-base percentage</td><td>How often they reached base overall.</td></tr>
+      <tr><td>SLG</td><td>Slugging percentage</td><td>Total bases per at-bat — power.</td></tr>
+      <tr><td>OPS</td><td>On-base plus slugging</td><td>OBP + SLG; a quick all-in-one bat rating.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Pitching</h3>
+  <table>
+    <thead><tr><th>Abbr.</th><th>Meaning</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>G / GS</td><td>Games / games started</td><td>Starter vs. reliever role.</td></tr>
+      <tr><td>W / L</td><td>Wins / losses</td><td>Traditional decision record.</td></tr>
+      <tr><td>SV</td><td>Saves</td><td>Closer usage — high SV means bullpen ace.</td></tr>
+      <tr><td>IP</td><td>Innings pitched</td><td>Workload for the season.</td></tr>
+      <tr><td>H</td><td>Hits allowed</td><td>Contact given up.</td></tr>
+      <tr><td>ER</td><td>Earned runs</td><td>Runs charged to the pitcher.</td></tr>
+      <tr><td>BB</td><td>Walks allowed</td><td>Control.</td></tr>
+      <tr><td>SO</td><td>Strikeouts</td><td>Swing-and-miss stuff.</td></tr>
+      <tr><td>ERA</td><td>Earned run average</td><td>Earned runs per nine innings — lower is better.</td></tr>
+      <tr><td>WHIP</td><td>Walks + hits per inning pitched</td><td>Base-runners allowed per inning — lower is better.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>NHL — hockey</h2>
+  <p>Like baseball, hockey splits into skaters and goalies, and their stat lines look nothing alike.</p>
+
+  <h3>Skaters</h3>
+  <table>
+    <thead><tr><th>Abbr.</th><th>Meaning</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>GP</td><td>Games played</td><td>Availability that season.</td></tr>
+      <tr><td>G</td><td>Goals</td><td>Finishing — high for snipers.</td></tr>
+      <tr><td>A</td><td>Assists</td><td>Playmaking.</td></tr>
+      <tr><td>PTS</td><td>Points (goals + assists)</td><td>Total offensive output — the headline number.</td></tr>
+      <tr><td>PIM</td><td>Penalty minutes</td><td>How physical or penalty-prone they were.</td></tr>
+      <tr><td>+/-</td><td>Plus-minus</td><td>Goal differential while on the ice.</td></tr>
+      <tr><td>SOG</td><td>Shots on goal</td><td>Shot volume and shooting tendency.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Goalies</h3>
+  <table>
+    <thead><tr><th>Abbr.</th><th>Meaning</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>GP</td><td>Games played</td><td>Starter vs. backup workload.</td></tr>
+      <tr><td>W / L</td><td>Wins / losses</td><td>Traditional record.</td></tr>
+      <tr><td>OTL</td><td>Overtime losses</td><td>Losses that reached overtime or a shootout.</td></tr>
+      <tr><td>GA</td><td>Goals against</td><td>Total goals allowed.</td></tr>
+      <tr><td>SA</td><td>Shots against</td><td>Workload faced.</td></tr>
+      <tr><td>SV%</td><td>Save percentage</td><td>Share of shots stopped — higher is better.</td></tr>
+      <tr><td>GAA</td><td>Goals-against average</td><td>Goals allowed per 60 minutes — lower is better.</td></tr>
+      <tr><td>SO</td><td>Shutouts</td><td>Games without allowing a goal.</td></tr>
+    </tbody>
+  </table>
+
+  <p>Know the numbers and the table stops being a wall of abbreviations — it becomes a fingerprint. <a href="/">Try a puzzle</a>, or read the <a href="/how-to-play.html">how-to-play guide</a> for strategy.</p>
+
+  <div class="content-footer">
+    <a href="/">Play Athletele</a> · <a href="/how-to-play.html">How to Play</a> · <a href="/about.html">About</a> · <a href="/privacy.html">Privacy Policy</a>
+  </div>
+</div>
+</body>
+</html>

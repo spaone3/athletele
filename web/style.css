@@ -768,6 +768,68 @@ tbody tr:nth-child(even) { background: var(--card-alt); }
 
 .site-footer a:hover { color: var(--text); }
 
+/* ── Home content (crawlable prose below the game) ─── */
+.home-content {
+  max-width: 680px;
+  margin: 40px auto 0;
+  padding-top: 28px;
+  border-top: 1px solid var(--border-soft);
+  line-height: 1.65;
+  color: var(--text);
+  font-size: 15px;
+}
+.home-content h2 {
+  color: var(--accent);
+  font-size: 19px;
+  margin: 30px 0 10px;
+}
+.home-content h2:first-of-type { margin-top: 0; }
+.home-content h3 {
+  font-size: 15.5px;
+  margin: 18px 0 4px;
+}
+.home-content p { margin: 0 0 12px; }
+.home-content ul,
+.home-content ol { margin: 0 0 12px; padding-left: 22px; }
+.home-content li { margin-bottom: 6px; }
+.home-content a { color: var(--accent); }
+.home-content .faq h3 { color: var(--text); }
+@media (max-width: 480px) {
+  .home-content { font-size: 14px; }
+  .home-content h2 { font-size: 17px; }
+}
+
+/* Shared content-page layout (about / privacy / how-to-play / glossary) */
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  line-height: 1.65;
+  font-size: 15px;
+}
+.page h1 { font-size: 26px; }
+.page h2 { color: var(--accent); font-size: 18px; margin-top: 28px; }
+.page h3 { font-size: 15.5px; margin: 20px 0 4px; }
+.page a { color: var(--accent); }
+.page table { border-collapse: collapse; width: 100%; margin: 8px 0 18px; }
+.page th, .page td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+  font-size: 14px;
+  vertical-align: top;
+}
+.page th { background: var(--thead-bg); white-space: nowrap; }
+.page td:first-child { font-weight: 600; white-space: nowrap; }
+.page .back-link { display: inline-block; margin-bottom: 18px; }
+.page .content-footer {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.page .content-footer a { color: var(--text-soft); }
+
 /* ── Modal ───────────────────────────────────────── */
 .modal-overlay {
   display: none;

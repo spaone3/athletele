@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How to Play – Athletele</title>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("athletele_theme"); } catch (e) {}
+  if (t !== "dark" && t !== "light") {
+    t = (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  }
+  document.documentElement.setAttribute("data-theme", t);
+})();
+</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="canonical" href="https://athletele.com/how-to-play.html">
+<meta name="description" content="How to play Athletele — the rules, the daily and infinite modes, the reveal mechanic, and per-sport strategy for guessing NBA, NFL, MLB, and NHL players from their stat lines.">
+<meta name="robots" content="index, follow">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <a class="back-link" href="/">&larr; Back to Athletele</a>
+  <h1>How to play Athletele</h1>
+
+  <p>Athletele shows you the full season-by-season stat line of a mystery athlete — every year of their career and the numbers they put up — with the team column hidden. Your job is to name the player in three guesses. It sounds simple, but a bare stat table is a surprisingly rich puzzle: the shape of a career, the peak season, and the position stats all point somewhere. This guide walks through the rules and then the strategy that actually helps.</p>
+
+  <h2>The basic rules</h2>
+  <ol>
+    <li>A mystery player's career stat table appears with the team names hidden.</li>
+    <li>You have <strong>three guesses</strong>. Type a name — the autocomplete only lists players who are genuinely in the current pool, so a name it accepts is always at least a valid possibility.</li>
+    <li>Each <strong>wrong guess reveals one season's team</strong>. Teams are powerful clues: a trade year, a short stint somewhere unexpected, or the franchise a player finished with often cracks the whole thing open.</li>
+    <li>Solve it within three guesses to keep your streak alive.</li>
+  </ol>
+
+  <h2>Daily mode vs. Infinite mode</h2>
+  <p><strong>Daily mode</strong> gives everyone in the world the same mystery player for each sport, refreshed once a day. Come back tomorrow for a new one — and compare how you did with friends, since you all saw the same puzzle.</p>
+  <p><strong>Infinite mode</strong> deals an endless stream of random players and tracks how long a streak you can build. It's the mode to reach for when one puzzle a day isn't enough, or when you want to practice a particular sport, era, or team.</p>
+
+  <h2>Active vs. All-Time pools</h2>
+  <p>Every sport offers two player pools:</p>
+  <ul>
+    <li><strong>Active</strong> — only currently-rostered players who have reached a meaningful workload (for example, an NBA season averaging 8+ points, or an NFL season with 400+ passing, rushing, or receiving yards). This pool skews toward players you've seen recently.</li>
+    <li><strong>All-Time</strong> — every player in history who clears a career bar (for example, 5+ NBA seasons averaging double figures, or 7,500+ career NFL passing yards). This pool is deeper and pulls from decades of players.</li>
+  </ul>
+  <p>The exact eligibility thresholds for each sport are listed in the "?" help menu inside the game, and summarized on the <a href="/about.html">about page</a>.</p>
+
+  <h2>Era and team filters (Infinite mode)</h2>
+  <p>In Infinite mode you can narrow the All-Time pool to a single <strong>era</strong> (players since the 1990s, since the 2000s, and so on) or a single <strong>franchise</strong> — so you can spend an afternoon on nothing but 1990s Chicago Bulls or 2010s New England Patriots. Filtering the pool is also one of the best ways to get better: the tighter the pool, the more the fine details of a stat line start to matter.</p>
+
+  <h2>The reveal mechanic</h2>
+  <p>Team names begin hidden and uncover one at a time with each wrong guess. You can also switch what a reveal shows: instead of the exact team you can reveal only the <strong>conference or league badge</strong>, which is a gentler hint when you want to keep the challenge high. For baseball there's an optional <strong>positions</strong> display that unlocks fielding positions on the same schedule as the teams — handy for telling a shortstop from a first baseman when the hitting line alone is ambiguous.</p>
+
+  <h2>Per-sport strategy</h2>
+  <h3>NBA</h3>
+  <p>Points, rebounds, and assists per game define the archetype instantly: a 25-point scorer, a 12-rebound big, a pass-first point guard. Three-point volume dates a player — heavy three-point attempts skew modern; almost none suggests the 1990s or earlier. Look for the peak scoring season and how long the prime lasted.</p>
+  <h3>NFL</h3>
+  <p>The position and which stat columns are filled tell you nearly everything: passing yards mean a quarterback, a big receiving line means a wideout or tight end, rushing volume a running back. From there, a single monster yardage season or a very long career narrows the field quickly.</p>
+  <h3>MLB</h3>
+  <p>Separate the hitters from the pitchers first — the stat columns make it obvious. For hitters, home runs, batting average, and OPS sketch the profile; for pitchers, wins, ERA, and strikeouts do. Career length and a standout peak season do the rest. Turn on the positions display when a hitting line could belong to several kinds of player.</p>
+  <h3>NHL</h3>
+  <p>Goals and assists separate scorers from grinders; a goalie's line (wins, save percentage, goals-against average) is unmistakable. Points-per-season peaks and career length point you toward the right era and the right handful of names.</p>
+
+  <h2>General tips</h2>
+  <ul>
+    <li><strong>Start broad, then commit.</strong> Read the whole table before your first guess — position, era, and career length eliminate most of the pool for free.</li>
+    <li><strong>Find the best season.</strong> A player's single peak year usually narrows things to a few names.</li>
+    <li><strong>Let a reveal work for you.</strong> If you're stuck, a wrong guess that unlocks a telling team can be worth more than a wild guess that doesn't.</li>
+    <li><strong>Learn the numbers.</strong> If a stat abbreviation is unfamiliar, the <a href="/stats-glossary.html">stats glossary</a> explains every column for all four sports.</li>
+  </ul>
+
+  <div class="content-footer">
+    <a href="/">Play Athletele</a> · <a href="/stats-glossary.html">Stats Glossary</a> · <a href="/about.html">About</a> · <a href="/privacy.html">Privacy Policy</a>
+  </div>
+</div>
+</body>
+</html>

@@ -70,6 +70,40 @@
 }
 </script>
 
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Is Athletele free?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes — completely free, with no account required. Your streaks and statistics are saved privately in your own browser." }
+    },
+    {
+      "@type": "Question",
+      "name": "Which sports are included?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Four leagues: the NBA, NFL, MLB, and NHL. Each has its own daily puzzle, and every sport offers both a currently-active player pool and an all-time pool." }
+    },
+    {
+      "@type": "Question",
+      "name": "How often is there a new puzzle?",
+      "acceptedAnswer": { "@type": "Answer", "text": "There is a new daily player for each sport every day, and everyone sees the same daily athlete so you can compare results with friends. Infinite mode gives unlimited players any time." }
+    },
+    {
+      "@type": "Question",
+      "name": "Where do the stats come from?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Official league data — the NBA, MLB, and NHL public stats APIs and the nflverse open-data project — reaching back decades to each league's early seasons." }
+    },
+    {
+      "@type": "Question",
+      "name": "Who can be the mystery player?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Only players with substantial careers are eligible, so the answer is always someone a fan could reasonably name. The exact thresholds for each sport are listed in the in-game help menu." }
+    }
+  ]
+}
+</script>
+
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="h2h.css">
 </head>
@@ -186,6 +220,47 @@
   <div class="report-area">
     <button id="feedback-btn">Report an Issue / Make a Suggestion</button>
   </div>
+
+  <!-- ── Static, crawlable content ───────────────────────────────────────
+       Real prose that stands on its own for readers and search engines,
+       independent of the interactive game above. Always in the DOM (not
+       rendered by JS), so the landing page is never a content-less shell. -->
+  <section class="home-content" id="home-content">
+    <h2>The daily sports guessing game</h2>
+    <p>Athletele is a free daily trivia game for basketball, football, baseball, and hockey fans. Each day it shows you the complete season-by-season stat line of one mystery athlete — every year of their career, the games they played, the numbers they put up — with only the team names hidden. From that stat table alone, can you name the player in three guesses?</p>
+    <p>It rewards the kind of knowledge sports fans actually carry around: the shape of a career, a scoring peak in exactly the right season, a late-career move to an unexpected team. Each wrong guess uncovers one season's team, and that single clue is often what turns a hunch into the answer.</p>
+
+    <h2>How to play</h2>
+    <ol>
+      <li><strong>Read the stat line.</strong> Position, era, and the arc of the numbers narrow things down fast — a sudden scoring surge, a long steady prime, a short explosive peak.</li>
+      <li><strong>Make a guess.</strong> Start typing a name; the autocomplete only offers players who are actually in the pool, so you never waste a guess on someone who can't be the answer.</li>
+      <li><strong>Use the reveals.</strong> You get three guesses. Every miss reveals the team for one season — watch for the trade year or the franchise that gives it away.</li>
+    </ol>
+    <p>Want to keep going? <strong>Infinite mode</strong> deals unlimited random players and tracks your streak, and you can narrow any sport to a single era or franchise — try naming 1990s Bulls or 2010s Patriots. Playing with friends? <strong>Multiplayer</strong> races everyone to name the same mystery athlete first.</p>
+
+    <h2>Tips for cracking the stat line</h2>
+    <ul>
+      <li><strong>Find the peak season.</strong> A player's single best year usually points at a small handful of names from that era.</li>
+      <li><strong>Count the seasons.</strong> A 20-year career and a 4-year career are completely different search spaces — length alone rules a lot out.</li>
+      <li><strong>Read the position stats.</strong> A quarterback's passing yards, a center's rebounds, a goalie's save percentage each tell you what kind of player you're looking at before you ever see a team.</li>
+      <li><strong>Spend a reveal early when you're stuck.</strong> The team a player finished on is often the single biggest tell — sometimes it's worth "wasting" a guess to unlock it.</li>
+    </ul>
+    <p>For a full walkthrough and per-sport strategy, read the <a href="/how-to-play.html">how-to-play guide</a>. New to a sport's numbers? The <a href="/stats-glossary.html">stats glossary</a> explains every abbreviation on the table.</p>
+
+    <h2>Frequently asked questions</h2>
+    <div class="faq">
+      <h3>Is Athletele free?</h3>
+      <p>Yes — completely free, with no account required. Your streaks and statistics are saved privately in your own browser.</p>
+      <h3>Which sports are included?</h3>
+      <p>Four leagues: the NBA, NFL, MLB, and NHL. Each has its own daily puzzle, and every sport offers both a currently-active player pool and an all-time pool.</p>
+      <h3>How often is there a new puzzle?</h3>
+      <p>There's a new daily player for each sport every day, and everyone in the world sees the same daily athlete — so you can compare results with friends. Infinite mode gives you unlimited players any time you want more.</p>
+      <h3>Where do the stats come from?</h3>
+      <p>Official league data — the NBA, MLB, and NHL public stats APIs and the nflverse open-data project — reaching back decades to each league's early seasons. More detail is on the <a href="/about.html">about page</a>.</p>
+      <h3>Who can be the mystery player?</h3>
+      <p>Only players with substantial careers are eligible, so the answer is always someone a fan could reasonably name. The exact thresholds for each sport are listed in the in-game "?" help menu and in the <a href="/how-to-play.html">how-to-play guide</a>.</p>
+    </div>
+  </section>
   </div><!-- /#solo-view -->
 
   <!-- ── Head-to-head "Play a Friend" ──────────────────────────────────── -->
@@ -420,6 +495,10 @@
 
   <footer class="site-footer">
     <a href="/about.html">About</a>
+    <span aria-hidden="true">·</span>
+    <a href="/how-to-play.html">How to Play</a>
+    <span aria-hidden="true">·</span>
+    <a href="/stats-glossary.html">Stats Glossary</a>
     <span aria-hidden="true">·</span>
     <a href="/privacy.html">Privacy Policy</a>
   </footer>
