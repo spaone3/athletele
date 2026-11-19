@@ -1,9 +1,11 @@
 """Updates web/data/mlb.json in place, two jobs in one pass:
 
-  1. Refreshes the CURRENT season (2026) — stats were last pulled mid-season.
-  2. Adds a per-season `pos` field: the player's MOST-PLAYED fielding position
+  1. Refreshes the CURRENT season (CURRENT_SEASON) — rerun any time to pull
+     the latest stats; it replaces that season's rows wholesale.
+  2. Tags each season row with `pos`: the player's MOST-PLAYED fielding position
      that year (max games across positions), falling back to the position the
      season-stats split reports when there's no fielding record (e.g. DH).
+     Only the current season is re-tagged unless you pass --all-positions.
 
 Talks to the public MLB Stats API directly with `requests` (the statsapi
 package isn't installed and isn't needed). Responses are cached under the
@@ -75,13 +77,23 @@ BUILD = {"hitting": hitting_row, "pitching": pitching_row}
 
 
 def fetch_current_season():
-    """-> {pid: {"name","group","team_rows":[row],"agg":row|None}}"""
+    """-> {pid: {"name", "hitting": {"team_rows","agg","pos"}, "pitching": {...}}}
+
+    Hitting and pitching are kept apart: playerPool=ALL returns pitchers' batting
+    lines and position players' mop-up pitching, and mixing them into one list
+    produced bogus "multi-team" seasons (e.g. a reliever's pitching line stored
+    under a hitting row)."""
     teams = get_json(
         f"{API}/teams?sportId=1&season={CURRENT_SEASON}", f"teams_{CURRENT_SEASON}"
     )["teams"]
     print(f"  {len(teams)} teams for {CURRENT_SEASON}")
 
     out = {}
+
+    def slot(s, group):
+        e = out.setdefault(s["player"]["id"], {"name": s["player"]["fullName"]})
+        return e.setdefault(group, {"team_rows": [], "agg": None, "pos": None})
+
     for group in ("hitting", "pitching"):
         # per-team rows (teamId tells us the club; the split itself omits it)
         for t in teams:
@@ -89,19 +101,28 @@ def fetch_current_season():
             url = (f"{API}/stats?stats=season&group={group}&season={CURRENT_SEASON}"
                    f"&sportId=1&teamId={tid}&limit=1000&playerPool=ALL")
             for s in splits(get_json(url, f"{CURRENT_SEASON}_{group}_{tid}")):
-                pid = s["player"]["id"]
-                e = out.setdefault(pid, {"name": s["player"]["fullName"],
-                                         "group": group, "team_rows": [], "agg": None})
-                e["team_rows"].append(BUILD[group](CURRENT_SEASON, abbr, s["stat"]))
+                slot(s, group)["team_rows"].append(BUILD[group](CURRENT_SEASON, abbr, s["stat"]))
         # league-wide aggregate (used as the combined row for multi-team players)
         url = (f"{API}/stats?stats=season&group={group}&season={CURRENT_SEASON}"
                f"&sportId=1&limit=5000&playerPool=ALL")
         for s in splits(get_json(url, f"{CURRENT_SEASON}_{group}_agg")):
-            pid = s["player"]["id"]
-            if pid in out and out[pid]["group"] == group:
-                out[pid]["agg"] = BUILD[group](CURRENT_SEASON, "", s["stat"])
-        print(f"  {group}: {sum(1 for v in out.values() if v['group']==group)} players")
+            g = slot(s, group)
+            g["agg"] = BUILD[group](CURRENT_SEASON, "", s["stat"])
+            g["pos"] = (s.get("position") or {}).get("abbreviation")
+        print(f"  {group}: {sum(1 for v in out.values() if group in v)} players")
     return out
+
+
+def pick_group(entry, existing_type, fielding_pos):
+    """Which stat line to store. Existing players keep their stat_type; new
+    players are pitchers if they mostly fielded as P (or only pitched)."""
+    if existing_type in entry:
+        return existing_type
+    if existing_type:  # e.g. a pitcher with only a batting line this year
+        return None
+    if "pitching" in entry and (fielding_pos == "P" or "hitting" not in entry):
+        return "pitching"
+    return "hitting" if "hitting" in entry else None
 
 
 def season_rows(entry):
@@ -156,6 +177,7 @@ def fetch_positions(seasons):
 
 
 def main():
+    all_positions = "--all-positions" in sys.argv
     print(f"Cache: {CACHE_DIR}")
     with open(JSON_PATH, encoding="utf-8") as f:
         data = json.load(f)
@@ -164,15 +186,27 @@ def main():
 
     print(f"\nPhase 1: refreshing {CURRENT_SEASON}...")
     cur = fetch_current_season()
-    replaced = added = new_players = 0
+    field_pos = fetch_positions([str(CURRENT_SEASON)])
+    replaced = added = new_players = dropped = 0
     for pid, entry in cur.items():
-        rows = season_rows(entry)
-        if not rows:
-            continue
         p = players.get(pid)
+        group = pick_group(entry, p and p["stat_type"],
+                           field_pos.get((pid, str(CURRENT_SEASON))))
+        rows = season_rows(entry[group]) if group else []
+        if not rows:
+            # nothing of this player's type this season: strip any stale
+            # wrong-type rows an earlier buggy run may have written
+            if p is not None:
+                want_pitch = p["stat_type"] == "pitching"
+                before = len(p["seasons"])
+                p["seasons"] = [s for s in p["seasons"]
+                                if str(s["season"]) != str(CURRENT_SEASON)
+                                or ("ip" in s) == want_pitch]
+                dropped += before - len(p["seasons"])
+            continue
         if p is None:
             p = {"id": pid, "full_name": entry["name"], "is_active": True,
-                 "stat_type": entry["group"], "seasons": []}
+                 "stat_type": group, "seasons": []}
             players[pid] = p
             data["players"].append(p)
             new_players += 1
@@ -183,11 +217,14 @@ def main():
         replaced += 1 if had else 0
         added += 0 if had else 1
     print(f"  {replaced} players' {CURRENT_SEASON} refreshed, {added} gained one, "
-          f"{new_players} brand-new players")
+          f"{new_players} brand-new players, {dropped} stray rows removed")
 
-    print("\nPhase 2: positions...")
-    seasons = sorted({str(s["season"]) for p in data["players"] for s in p["seasons"]})
-    print(f"  {len(seasons)} distinct seasons ({seasons[0]}..{seasons[-1]})")
+    # Older seasons were all tagged by an earlier full run; only redo them on request.
+    if all_positions:
+        seasons = sorted({str(s["season"]) for p in data["players"] for s in p["seasons"]})
+    else:
+        seasons = [str(CURRENT_SEASON)]
+    print(f"\nPhase 2: positions for {len(seasons)} season(s)...")
     pos = fetch_positions(seasons)
 
     tagged = 0
