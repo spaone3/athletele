@@ -2,8 +2,9 @@
 via web.archive.org (bypasses HR's Cloudflare bot wall) and writes
 web/data/nhl.json.
 
-Fully replaces the existing NHL JSON. HTML is cached under scratchpad/nhl_hr_cache/
-so re-runs are cheap.
+Fully replaces the existing NHL JSON. HTML is cached under
+%TEMP%/athletele_nhl_hr_cache_v2/ so re-runs are cheap. Several Wayback captures
+are tried per season because some captures are incomplete (see SNAPSHOT_YEARS).
 
 Coverage: all NHL seasons from 1917-18 through the most recent completed season.
 Multi-team seasons collapse to a single "NTM" row (matches MLB behavior).
@@ -20,18 +21,39 @@ from bs4 import BeautifulSoup
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-def wayback_prefix(end_year):
-    # Wayback resolves to the closest snapshot to the given date. Season ends
-    # ~June; using end_year+1 forces a post-season snapshot with full stats.
-    # For old seasons, 2020 snapshots are stable and well-cached.
-    y = max(2020, min(2026, end_year + 1))
-    return f"https://web.archive.org/web/{y}/https://www.hockey-reference.com"
+# Wayback snapshots to try for each season page, newest first. Some captures of
+# HR's league pages are INCOMPLETE — e.g. the 2020 and 2023 captures of the
+# 2010-11 skaters page list 578 of ~890 players (no Ovechkin, no Thornton) — and
+# a plain "closest to 2020" lookup silently produced ~14 seasons with a third of
+# the league missing. So we try several captures and keep the most complete.
+SNAPSHOT_YEARS = (2025, 2024, 2018, 2015)
+
+
+def snapshot_candidates(end_year):
+    """Wayback timestamps worth trying for a season, all after the season ended
+    (mid-June of a later year, so playoffs are over)."""
+    years = [y for y in SNAPSHOT_YEARS if y > end_year]
+    if not years:  # the season that just finished: take the latest capture
+        years = [end_year + 1]
+    return [f"{y}0615" for y in years]
+
+
+def wayback_url(ts, end_year, kind):
+    return (f"https://web.archive.org/web/{ts}/https://www.hockey-reference.com"
+            f"/leagues/NHL_{end_year}_{kind}.html")
+
+
 FIRST_YEAR = 1918  # end-year of first NHL season (1917-18)
 LAST_YEAR = 2026   # end-year of most recent season (2025-26 = 2026)
 JSON_PATH = "web/data/nhl.json"
+# v2: the v1 cache holds incomplete captures for several seasons — don't reuse it.
 CACHE_DIR = os.path.join(
-    os.environ.get("TEMP", "."), "athletele_nhl_hr_cache"
+    os.environ.get("TEMP", "."), "athletele_nhl_hr_cache_v2"
 )
+# Stop trying captures once one has at least this share of the previous
+# season's player count (rosters don't shrink by a third year over year,
+# except the 1967 expansion direction, which only grows).
+COMPLETE_RATIO = 0.9
 SLEEP_SEC = 2.5
 ACTIVE_MIN_END_YEAR = 2025  # any season ending 2025 or 2026 counts as active
 
@@ -59,19 +81,49 @@ def fetch(url):
     return data.decode("utf-8", errors="replace")
 
 
+_last_count = {}  # kind -> unique players in the previous season loaded
+
+
+def _unique_players(html):
+    return len({r["_pid"] for r in parse_rows(html)})
+
+
 def load_html(end_year, kind):
-    """kind: 'skaters' | 'goalies'"""
+    """kind: 'skaters' | 'goalies'. Tries several Wayback captures and keeps the
+    one listing the most players (see SNAPSHOT_YEARS)."""
     os.makedirs(CACHE_DIR, exist_ok=True)
     path = os.path.join(CACHE_DIR, f"{end_year}_{kind}.html")
     if os.path.exists(path) and os.path.getsize(path) > 15_000:
         with open(path, "r", encoding="utf-8") as f:
-            return f.read()
-    url = f"{wayback_prefix(end_year)}/leagues/NHL_{end_year}_{kind}.html"
-    html = fetch(url)
+            html = f.read()
+        _last_count[kind] = _unique_players(html)
+        return html
+
+    want = COMPLETE_RATIO * _last_count.get(kind, 0)
+    best_html, best_n, errors = None, -1, []
+    for ts in snapshot_candidates(end_year):
+        try:
+            html = fetch(wayback_url(ts, end_year, kind))
+        except Exception as e:
+            errors.append(f"{ts}: {e}")
+            time.sleep(SLEEP_SEC)
+            continue
+        n = _unique_players(html)
+        if n > best_n:
+            best_html, best_n = html, n
+        time.sleep(SLEEP_SEC)
+        if n >= want and n > 0:
+            break
+        print(f"    {end_year} {kind}: capture {ts} has only {n} players, trying another")
+    if best_html is None:
+        raise RuntimeError("; ".join(errors) or "no capture")
+    if best_n < want:
+        print(f"  WARNING {end_year} {kind}: best capture has {best_n} players "
+              f"(previous season {_last_count.get(kind)}) — check this season")
     with open(path, "w", encoding="utf-8") as f:
-        f.write(html)
-    time.sleep(SLEEP_SEC)
-    return html
+        f.write(best_html)
+    _last_count[kind] = best_n
+    return best_html
 
 
 def parse_rows(html):
