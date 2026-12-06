@@ -16,6 +16,41 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://athletele.com/guides</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://athletele.com/guides/read-nba-stat-line</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://athletele.com/guides/read-nfl-stat-line</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://athletele.com/guides/read-mlb-stat-line</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://athletele.com/guides/read-nhl-stat-line</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://athletele.com/guides/dating-an-athletes-era</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://athletele.com/guides/hall-of-fame-stat-lines</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://athletele.com/about.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>

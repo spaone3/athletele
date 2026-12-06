@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#8a1c1c">
+  <meta name="robots" content="noindex">
+  <title>Athletele LIVE</title>
+  <link rel="stylesheet" href="/stream/stream.css">
+</head>
+<body>
+  <div id="stage">
+    <!-- Header -->
+    <div class="header">
+      <div class="brand">
+        <span class="wordmark">ATHLETE<span class="at">LE</span></span>
+        <span class="live-pill"><span class="live-dot"></span>LIVE</span>
+      </div>
+      <span id="statusPill" class="status-pill">…</span>
+    </div>
+
+    <!-- Leaderboard (top — clear of TikTok's bottom UI) + play CTA -->
+    <div class="lb">
+      <div class="lb-head">
+        <span class="lb-title">🏆 Leaderboard</span>
+        <span class="lb-cta">Play free at <b>athletele.com</b></span>
+      </div>
+      <ul class="lb-list" id="lbList"></ul>
+    </div>
+
+    <div class="shimmer"></div>
+
+    <!-- Round meta + segmented reveal timer -->
+    <div class="subbar">
+      <span class="meta" id="hdrSub">NFL · Active · Round 1</span>
+      <span class="timer-secs" id="timerSecs">60s</span>
+    </div>
+    <div class="timer-wrap">
+      <div class="timer-labels">
+        <span class="tl" style="left:33.333%">🏈 40s</span>
+        <span class="tl" style="left:66.667%">🏈 20s</span>
+        <span class="tl" style="left:83.333%">🏈 10s</span>
+      </div>
+      <div class="timer-track" id="timerTrack">
+        <div class="tseg s1"></div><div class="tseg s2"></div><div class="tseg s3"></div><div class="tseg s4"></div>
+        <div class="timer-consumed" id="timerConsumed"></div>
+      </div>
+    </div>
+
+    <!-- Prompt -->
+    <div class="prompt" id="prompt">Guess the player</div>
+
+    <!-- Box score (hero, stable position) -->
+    <div class="table-wrap">
+      <table class="stat-table">
+        <thead id="statsHead"></thead>
+        <tbody id="statsBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Guess feed: right below the box score, floods down, fades out at the bottom -->
+    <div class="feed" id="feed"></div>
+
+    <!-- Result banner -->
+    <div class="banner" id="banner"></div>
+
+    <!-- Kill-switch holding card (press K) -->
+    <div class="hold-card" id="holdCard">
+      <div class="hc-word">ATHLETE<span class="at">LE</span></div>
+      <span class="live-pill"><span class="live-dot"></span>LIVE</span>
+      <div class="hc-msg">Be right back…</div>
+    </div>
+
+    <!-- Safe-zone guides (press G) -->
+    <div class="guides" id="guides">
+      <div class="zone gz-top"><span>TikTok — name / viewer count</span></div>
+      <div class="zone gz-bottom"><span>TikTok — comments + input bar</span></div>
+      <div class="zone gz-right"><span>TikTok — like / gift / share</span></div>
+    </div>
+  </div>
+
+  <script src="/stream/aliases.js"></script>
+  <script src="/stream/engine.js"></script>
+  <script src="/stream/matcher.js"></script>
+  <script src="/stream/moderation.js"></script>
+  <script src="/stream/live-channel.js"></script>
+  <script src="/stream/stream.js"></script>
+  <script src="/stream/fake-feed.js"></script>
+</body>
+</html>

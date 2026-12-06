@@ -1,0 +1,18 @@
+{
+  "name": "athletele-live-bridge",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Reads TikTok LIVE comments and forwards them to the Athletele stream overlay via Ably. Runs locally on the operator's PC — not deployed.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "replay": "node index.js --replay",
+    "debug": "node index.js --debug"
+  },
+  "dependencies": {
+    "ably": "^2.5.0",
+    "dotenv": "^16.4.5",
+    "tiktok-live-connector": "^2.0.0"
+  }
+}

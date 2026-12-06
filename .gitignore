@@ -37,3 +37,7 @@ node_modules/
 .vercel/
 .vercel
 .env*
+
+# Internal handoff / dev notes (kept local, not public)
+HANDOFF.md
+STREAM-HANDOFF.md

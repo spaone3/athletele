@@ -1,0 +1,221 @@
+/* stream.css — LIVE overlay, built for a 1080×1920 vertical capture.
+ * Dark theme + #8a1c1c accent to match the site. Something is always moving
+ * (timer, LIVE pulse, shimmer, reveals) — that's a TikTok compliance feature,
+ * not just polish. Layout is Phase 1; expect tweaks.
+ */
+:root {
+  --bg: #141110;
+  --bg2: #1d1917;
+  --panel: #241f1c;
+  --panel2: #2c2623;
+  --line: #3a322e;
+  --text: #f2eee7;
+  --muted: #a89f96;
+  --faint: #7a716a;
+  --accent: #8a1c1c;
+  --accent-bright: #e06b6b;
+  --gold: #e0b64a;
+  --hit: #35c766;
+  --miss: #d9605b;
+  --stat-fs: 30px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: #000; color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  overflow: hidden;
+}
+
+/* The stage is exactly 1080×1920; JS scales it to fit the viewport (=1 in OBS). */
+#stage {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  transform-origin: center center;
+  width: 1080px; height: 1920px;
+  background: radial-gradient(120% 80% at 50% 0%, var(--bg2) 0%, var(--bg) 55%);
+  display: flex; flex-direction: column;
+  padding: 92px 52px 40px;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+.header { display: flex; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: baseline; gap: 16px; }
+.wordmark { font-size: 44px; font-weight: 800; letter-spacing: 1px; }
+.wordmark .at { color: var(--accent-bright); }
+.live-pill {
+  font-size: 22px; font-weight: 800; letter-spacing: 2px;
+  background: var(--accent); color: #fff; padding: 4px 14px; border-radius: 8px;
+  display: inline-flex; align-items: center; gap: 10px;
+}
+.live-dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+.status-pill {
+  font-size: 20px; font-weight: 700; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 20px; padding: 5px 14px;
+}
+.status-pill.warn { color: var(--gold); border-color: var(--gold); }
+.status-pill.bad { color: var(--miss); border-color: var(--miss); }
+.status-pill.ok { color: var(--hit); border-color: var(--hit); }
+
+.shimmer {
+  height: 3px; margin: 16px 0 4px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent) 20%, var(--accent-bright) 50%, var(--accent) 80%, transparent);
+  background-size: 200% 100%; animation: slide 3.2s linear infinite;
+}
+@keyframes slide { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ── Sub bar + segmented reveal timer ── */
+.subbar { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.subbar .meta { font-size: 30px; font-weight: 700; color: var(--muted); }
+.subbar .meta b { color: var(--text); }
+.timer-secs { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Coloured segments mark the round's phases; the dashed lines + labels sit at the
+ * team-reveal moments (40s / 20s / 10s left). A dark "consumed" overlay grows
+ * from the left, its white edge the playhead. */
+.timer-wrap { margin-top: 18px; }
+.timer-labels { position: relative; height: 26px; }
+.tl { position: absolute; transform: translateX(-50%); font-size: 19px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.timer-track {
+  position: relative; display: flex; height: 30px; border-radius: 8px; overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.35);
+}
+.tseg { height: 100%; }
+.tseg.s1 { flex: 0 0 33.333%; background: #2f9e57; }
+.tseg.s2 { flex: 0 0 33.333%; background: #cf9f2a; }
+.tseg.s3 { flex: 0 0 16.667%; background: #e0782a; }
+.tseg.s4 { flex: 0 0 16.667%; background: #d23a3a; }
+.tseg.s1, .tseg.s2, .tseg.s3 { border-right: 2px dashed rgba(255,255,255,.6); }
+.timer-consumed {
+  position: absolute; top: 0; left: 0; bottom: 0; width: 0%;
+  background: rgba(8,6,5,.66); border-right: 3px solid #fff;
+  box-shadow: 0 0 12px rgba(255,255,255,.45);
+}
+.timer-track.reveal-flash { animation: tflash .6s ease; }
+@keyframes tflash { 0%,100% { box-shadow: inset 0 0 0 1px rgba(0,0,0,.35); } 45% { box-shadow: 0 0 22px 5px rgba(255,255,255,.9); } }
+
+/* ── Prompt ── */
+.prompt { text-align: center; font-size: 48px; font-weight: 800; margin: 22px 0 14px; }
+
+/* ── Hero: the stat table (stable position — the feed grows below it, never pushes it).
+ *    Capped height; applyTableSizing() shrinks type to fit long careers. ── */
+.table-wrap { flex: 0 0 auto; min-height: 0; max-height: 900px; overflow: hidden; display: flex; justify-content: center; }
+.stat-table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  background: var(--panel); border-radius: 18px; overflow: hidden;
+  box-shadow: 0 14px 40px rgba(0,0,0,.45);
+}
+.stat-table th {
+  font-size: var(--stat-hs, 22px); font-weight: 700; color: var(--muted);
+  background: var(--panel2); padding: 12px 8px; text-transform: uppercase; letter-spacing: .5px;
+  border-bottom: 2px solid var(--line);
+}
+.stat-table td {
+  font-size: var(--stat-fs); font-weight: 600; text-align: center; line-height: 1.05;
+  padding: var(--row-pad, 12px) 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+.stat-table tr:last-child td { border-bottom: none; }
+.stat-table tr:nth-child(even) td { background: rgba(255,255,255,.02); }
+.stat-table .col-season { font-weight: 800; color: var(--text); }
+.pos-badge {
+  display: inline-block; padding: 2px 11px; border-radius: 8px; color: #fff;
+  font-weight: 800; font-size: calc(var(--stat-fs, 28px) - 6px); line-height: 1.15;
+}
+.team-hidden { color: var(--faint); letter-spacing: 3px; }
+.team-revealed { color: #fff; font-weight: 800; }
+.team-cell { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.team-cell-logo { height: var(--logo-size, 44px); width: var(--logo-size, 44px); object-fit: contain; vertical-align: middle; }
+.team-cell-multi { gap: 6px; }
+.team-cell-multi .team-cell-logo { height: calc(var(--logo-size, 44px) - 8px); width: calc(var(--logo-size, 44px) - 8px); }
+.team-cell-abbr { font-weight: 800; color: #fff; }
+.team-revealed.just-revealed { animation: reveal .55s ease; }
+@keyframes reveal {
+  0% { background: var(--accent); transform: scale(1.25); color: #fff; }
+  100% { background: transparent; transform: scale(1); }
+}
+
+/* ── Guess feed: fills the space under the box score, newest on top, floods down,
+ *    and fades out at the bottom (into TikTok's own comment zone) ── */
+.feed {
+  flex: 1 1 auto; min-height: 0; margin-top: 22px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 8px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+}
+.feed-row {
+  display: flex; align-items: center; gap: 12px; font-size: 30px; font-weight: 600;
+  background: var(--panel); border-radius: 12px; padding: 10px 18px;
+  border-left: 6px solid var(--line);
+}
+.feed-row:first-child { animation: feedin .3s ease; }
+@keyframes feedin { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.feed-row.hit { border-left-color: var(--hit); background: linear-gradient(90deg, rgba(53,199,102,.16), var(--panel)); }
+.feed-row.miss { border-left-color: var(--miss); }
+.feed-user { color: var(--accent-bright); font-weight: 800; }
+.feed-arrow { color: var(--faint); }
+.feed-player { color: var(--text); flex: 1 1 auto; }
+.feed-mark { font-weight: 800; }
+.feed-row.hit .feed-mark { color: var(--hit); }
+.feed-row.miss .feed-mark { color: var(--miss); }
+
+/* ── Leaderboard (top of the overlay) ── */
+.lb { margin-top: 18px; background: var(--panel); border-radius: 16px; padding: 12px 22px; }
+.lb-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.lb-title { font-size: 25px; font-weight: 800; color: var(--gold); letter-spacing: 1px; text-transform: uppercase; }
+.lb-cta { font-size: 23px; font-weight: 700; color: var(--muted); }
+.lb-cta b { color: var(--accent-bright); }
+.lb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lb-row { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 700; }
+.lb-rank { width: 40px; color: var(--gold); font-weight: 800; }
+.lb-user { flex: 1 1 auto; color: var(--text); }
+.lb-streak { color: #ff7a3c; font-weight: 800; }
+.lb-pts { color: var(--accent-bright); font-weight: 800; font-variant-numeric: tabular-nums; }
+.lb-empty { color: var(--faint); font-size: 26px; }
+.lb-row.rotating { animation: lbrot .4s ease; }
+.lb-row.rotating .lb-rank { color: var(--accent-bright); }
+.lb-row.alltime .lb-rank { color: var(--gold); }
+.lb-row.alltime .lb-streak { color: var(--gold); font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+@keyframes lbrot { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+
+/* ── Banner (round result) ── */
+.banner {
+  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%) scale(.8);
+  width: 88%; text-align: center; padding: 40px; border-radius: 24px;
+  opacity: 0; pointer-events: none; transition: opacity .25s;
+  background: rgba(20,17,16,.94); border: 3px solid var(--accent); box-shadow: 0 20px 70px rgba(0,0,0,.6);
+}
+.banner.show { opacity: 1; animation: bannerpop .5s cubic-bezier(.2,1.3,.4,1) forwards; }
+@keyframes bannerpop { to { transform: translate(-50%, -50%) scale(1); } }
+.banner.solved { border-color: var(--hit); }
+.banner.timeout { border-color: var(--miss); }
+.banner-tag { font-size: 40px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); }
+.banner.solved .banner-tag { color: var(--hit); }
+.banner.timeout .banner-tag { color: var(--miss); }
+.banner-name { font-size: 68px; font-weight: 900; margin: 10px 0; }
+.banner-by { font-size: 34px; font-weight: 700; color: var(--muted); }
+.banner-by { color: var(--accent-bright); }
+
+/* ── Kill-switch holding card ── */
+.hold-card {
+  position: absolute; inset: 0; display: none; z-index: 20;
+  flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(120% 80% at 50% 40%, var(--bg2), #000);
+}
+.hold-card.show { display: flex; }
+.hold-card .hc-word { font-size: 56px; font-weight: 900; }
+.hold-card .hc-word .at { color: var(--accent-bright); }
+.hold-card .hc-msg { font-size: 40px; font-weight: 700; color: var(--muted); }
+.hold-card .live-pill { font-size: 28px; }
+
+/* ── Safe-zone guides (press G) — where TikTok paints its own UI ── */
+.guides { position: absolute; inset: 0; display: none; z-index: 30; pointer-events: none; }
+.guides.show { display: block; }
+.guides .zone { position: absolute; border: 2px dashed rgba(255,90,90,.7); background: rgba(255,90,90,.10); }
+.guides .zone span { position: absolute; top: 6px; left: 10px; font-size: 20px; color: #ff9a9a; font-weight: 700; }
+.gz-top { top: 0; left: 0; right: 0; height: 150px; }
+.gz-bottom { bottom: 0; left: 0; right: 0; height: 340px; }
+.gz-right { top: 150px; bottom: 340px; right: 0; width: 150px; }

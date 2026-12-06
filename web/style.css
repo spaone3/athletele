@@ -830,6 +830,26 @@ tbody tr:nth-child(even) { background: var(--card-alt); }
 }
 .page .content-footer a { color: var(--text-soft); }
 
+/* ── Guides hub (article index) ──────────────────── */
+.page .lead { font-size: 16.5px; color: var(--text); }
+.guide-list { list-style: none; padding: 0; margin: 24px 0 0; }
+.guide-list li { margin: 0 0 14px; }
+.guide-card {
+  display: block;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  text-decoration: none;
+  transition: border-color .15s, transform .15s;
+}
+.guide-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.guide-card .guide-title { color: var(--accent); font-weight: 600; font-size: 16px; }
+.guide-card .guide-desc { color: var(--text-muted); font-size: 14px; margin-top: 4px; line-height: 1.5; }
+.page .guide-meta { color: var(--text-soft); font-size: 13px; margin: 0 0 18px; }
+.page .related { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border-soft); }
+.page .related h2 { margin-top: 0; }
+
 /* ── Modal ───────────────────────────────────────── */
 .modal-overlay {
   display: none;
